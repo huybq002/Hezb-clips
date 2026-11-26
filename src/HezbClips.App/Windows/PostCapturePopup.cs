@@ -38,14 +38,19 @@ public sealed class PostCapturePopup : Window
         copyBtn.Style = Ui.Style("PrimaryButton");
         copyBtn.Click += (_, _) => { if (Copy()) FlashCopied(copyBtn); };
         B("\uE838 Mở thư mục", () => Process.Start("explorer.exe", $"/select,\"{_path}\""));
-        B("\uE74D Xóa", () => { try { File.Delete(_path); } catch (Exception) { } Close(); });
+        B("\uE74D Xóa", () =>
+        {
+            try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(_path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); Close(); }
+            catch (Exception ex) { ShowNote("Không xóa được: " + ex.Message); }
+        });
         if (!isVideo && edit is not null && Path.GetExtension(path).ToLowerInvariant() != ".gif") B("\uE70F Sửa", () => { edit(_path); Close(); });
         if (isVideo) B("\uE7A8 Cắt", () => _trimPanel.Visibility = Visibility.Visible);
 
         var apply = new Button { Content = "Cắt ngay", Padding = new Thickness(10, 5, 10, 5), Style = Ui.Style("PrimaryButton") };
         apply.Click += async (_, _) =>
         {
-            if (TimeSpan.TryParse("00:" + _from.Text, out var a) && TimeSpan.TryParse("00:" + _to.Text, out var b) && b > a)
+            if (!TryParseTime(_from.Text, out var a) || !TryParseTime(_to.Text, out var b)) { ShowNote("Nhập thời gian dạng giây, phút:giây (vd 1:30) hoặc giờ:phút:giây."); return; }
+            if (b <= a) { ShowNote("Thời điểm kết thúc phải sau thời điểm bắt đầu."); return; }
             {
                 apply.IsEnabled = false; apply.Content = "Đang cắt…";
                 var res = await trim(_path, a, b);
@@ -74,6 +79,21 @@ public sealed class PostCapturePopup : Window
             _auto.Start();
         };
         Closed += (_, _) => _auto.Stop();
+    }
+
+    void ShowNote(string text) { _note.Text = text; _note.Visibility = Visibility.Visible; }
+
+    /// <summary>"90" = 90 seconds, "1:30" = 1 min 30 s, "0:01:30" = 1 min 30 s.</summary>
+    internal static bool TryParseTime(string text, out TimeSpan t)
+    {
+        t = default;
+        var parts = (text ?? "").Trim().Split(':');
+        if (parts.Length is < 1 or > 3) return false;
+        var nums = new double[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            if (!double.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nums[i]) || nums[i] < 0) return false;
+        t = parts.Length switch { 1 => TimeSpan.FromSeconds(nums[0]), 2 => TimeSpan.FromSeconds(nums[0] * 60 + nums[1]), _ => TimeSpan.FromSeconds(nums[0] * 3600 + nums[1] * 60 + nums[2]) };
+        return true;
     }
 
     static UIElement? Thumbnail(string path, bool isVideo)
