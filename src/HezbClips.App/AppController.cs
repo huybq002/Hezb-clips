@@ -50,7 +50,7 @@ public sealed class AppController : IDisposable
         _s = _store.Load();
     }
 
-    public void Start(bool showMain = true, string? editPath = null, string? editVideoPath = null)
+    public void Start(bool showMain = true, string? editPath = null)
     {
         ThemeManager.Apply(_s.Theme);
         ForegroundTracker.Start();
@@ -84,7 +84,6 @@ public sealed class AppController : IDisposable
         AutoCheckUpdate();
         if (showMain) OpenLibrary();
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
-        if (editVideoPath is not null && File.Exists(editVideoPath)) OpenVideoEditor(editVideoPath);
     }
 
     /// <summary>Second launch of the app, or the tray: bring up the main window.</summary>
@@ -92,9 +91,6 @@ public sealed class AppController : IDisposable
 
     /// <summary>A second "HezbClips.exe --edit file" handed its file over: open it in the editor of this running instance.</summary>
     public void EditFromOtherInstance(string imagePath) { if (File.Exists(imagePath)) OpenEditor(imagePath); else OpenLibrary(); }
-
-    /// <summary>A second "HezbClips.exe --edit-video file" handed its file over: open it in the video editor of this running instance.</summary>
-    public void EditVideoFromOtherInstance(string videoPath) { if (File.Exists(videoPath)) OpenVideoEditor(videoPath); else OpenLibrary(); }
 
     /// <summary>Last-resort handler for exceptions nobody caught (logged, shown, app keeps running).</summary>
     public void ReportUnhandled(Exception ex) => Report("Lỗi không mong muốn", ex);
@@ -311,9 +307,9 @@ public sealed class AppController : IDisposable
     }
 
     /// <summary>The editor or popup of the picture / clip just taken, when it is still open.</summary>
-    Window? ResultWindow() => _editor is { IsVisible: true } ? _editor : _videoEditor is { IsVisible: true } ? _videoEditor : _popup is { IsVisible: true } ? _popup : null;
+    Window? ResultWindow() => _editor is { IsVisible: true } ? _editor : _popup is { IsVisible: true } ? _popup : null;
 
-    ImageEditorWindow? _editor; VideoEditorWindow? _videoEditor; Window? _popup;
+    ImageEditorWindow? _editor; Window? _popup;
 
     /// <summary>Bring a window above everything else of this app and give it focus.</summary>
     static void Front(Window w)
@@ -570,13 +566,13 @@ public sealed class AppController : IDisposable
 
     void StopEffects() { _effects?.Dispose(); _effects = null; }
 
-    // ---- popup / settings ----
+    // ---- popup / trim / settings ----
 
-    void ShowPopup(string path, bool video, string? note, bool activate = true)
+    void ShowPopup(string path, bool video, string? note)
     {
-        var popup = new PostCapturePopup(path, video, note, OpenEditor, OpenVideoEditor);
+        var popup = new PostCapturePopup(path, video, note, TrimVideo, OpenEditor);
         _popup = popup;
-        popup.Show(); if (activate) ShowResult(popup);
+        popup.Show(); ShowResult(popup);
     }
 
     string? ConvertToGif(string mp4)
@@ -608,7 +604,7 @@ public sealed class AppController : IDisposable
                 Window: () => _ = WindowShotAsync(), Delay: () => _ = DelayShotAsync(), CopyRegion: () => _ = CopyRegionShotAsync(),
                 Pin: () => _ = PinRegionShotAsync(), Scroll: () => _ = ScrollShotAsync(), PinFile: PinFile,
                 Record: () => _ = ToggleRecordAsync(), Gif: () => _ = ToggleRecordAsync(gif: true),
-                Edit: OpenEditor, EditVideo: OpenVideoEditor, Save: OnSettingsSaved,
+                Edit: OpenEditor, Save: OnSettingsSaved,
                 Redetect: () => { if (_ffmpeg is not null) DetectHardware(force: true); },
                 Theme: ThemeManager.Apply),
                 advanced: (st, onApply) => AdvancedPage.Build(st, onApply, new AdvancedHost(
@@ -790,20 +786,19 @@ public sealed class AppController : IDisposable
         catch (Exception ex) { Report("Không mở được trình chỉnh sửa", ex); }
     }
 
-    void OpenVideoEditor(string videoPath)
+    async Task<string?> TrimVideo(string path, TimeSpan from, TimeSpan to)
     {
-        if (_ffmpeg is null) { _tray?.Balloon("Hezb Clips", "Không tìm thấy ffmpeg nên chưa sửa được video. Hãy đặt ffmpeg.exe vào thư mục 'tools' cạnh ứng dụng."); return; }
+        if (_ffmpeg is null) return null;
+        var stem = Path.ChangeExtension(path, null) + "_trim";
+        var output = stem + ".mp4";
+        for (int i = 1; File.Exists(output); i++) output = $"{stem}_{i}.mp4"; // never overwrite an earlier trim
         try
         {
-            var w = new VideoEditorWindow(videoPath, _ffmpeg, _enc, exported =>
-            {
-                ShowPopup(exported, true, "Đã xuất video đã chỉnh sửa. Video gốc giữ nguyên.", activate: false);
-                _main?.RefreshLibrary();
-            });
-            _videoEditor = w;
-            w.Show(); ShowResult(w);
+            var p = new FfmpegProcess(_ffmpeg);
+            p.Start(TrimService.BuildArgs(path, output, from, to, _enc));
+            return await p.ExitAsync() == 0 ? output : null; // re-encode runs without freezing the UI
         }
-        catch (Exception ex) { Report("Không mở được trình sửa video", ex); }
+        catch (Exception ex) { Report("Cắt video lỗi", ex); return null; }
     }
 
     void OnSettingsSaved(AppSettings s)

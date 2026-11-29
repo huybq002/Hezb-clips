@@ -10,7 +10,7 @@ using HezbClips.Core.Settings;
 namespace HezbClips.App.Windows;
 
 public sealed record MainActions(Action Region, Action Full, Action Window, Action Delay, Action CopyRegion, Action Pin, Action Scroll,
-    Action Record, Action Gif, Action<string> Edit, Action<string> EditVideo, Action<string> PinFile, Action<AppSettings> Save, Action Redetect, Action<AppTheme> Theme);
+    Action Record, Action Gif, Action<string> Edit, Action<string> PinFile, Action<AppSettings> Save, Action Redetect, Action<AppTheme> Theme);
 
 /// <summary>Main app window: quick capture buttons on top, the media library below, and a gear button
 /// that swaps the library for the settings sections.</summary>
@@ -31,7 +31,7 @@ public sealed class MainWindow : Window
         _a = a;
         Title = "Hezb Clips"; Width = 1040; Height = 700; MinWidth = 760; MinHeight = 480;
         Icon = Ui.Logo("logo-light.png", 64); Background = Ui.Brush("Bg"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        _library = new LibraryView(s.OutputDir, ffmpeg, dataDir, a.Edit, a.PinFile, a.EditVideo);
+        _library = new LibraryView(s.OutputDir, ffmpeg, dataDir, a.Edit, a.PinFile);
         _settings = new SettingsView(s, failures, a.Save, a.Redetect, a.Theme, advanced);
 
         var header = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };

@@ -9,17 +9,21 @@ using System.Windows.Threading;
 
 namespace HezbClips.App.Windows;
 
-/// <summary>Bottom-right popup after a capture: copy, open folder, delete, edit (picture editor / video editor).
+/// <summary>Bottom-right popup after a capture: copy, open folder, delete, and (video) trim head/tail.
 /// Closes itself after 8 seconds unless the mouse is over it.</summary>
 public sealed class PostCapturePopup : Window
 {
     readonly DispatcherTimer _auto = new() { Interval = TimeSpan.FromSeconds(8) };
     readonly TextBlock _title = new() { Foreground = Ui.Brush("Text"), FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 };
     readonly TextBlock _note = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 320, Margin = new Thickness(0, 2, 0, 0) };
+    readonly StackPanel _trimPanel = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    readonly TextBox _from = new() { Width = 64, Text = "00:00" };
+    readonly TextBox _to = new() { Width = 64, Text = "00:10", Margin = new Thickness(6, 0, 6, 0) };
     string _path;
     readonly bool _video;
 
-    public PostCapturePopup(string path, bool isVideo, string? note, Action<string>? edit = null, Action<string>? editVideo = null)
+    /// <param name="trim">Called with (path, from, to); returns the trimmed file path.</param>
+    public PostCapturePopup(string path, bool isVideo, string? note, Func<string, TimeSpan, TimeSpan, System.Threading.Tasks.Task<string?>> trim, Action<string>? edit = null)
     {
         _path = path; _video = isVideo;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false;
@@ -40,14 +44,32 @@ public sealed class PostCapturePopup : Window
             catch (Exception ex) { ShowNote("Không xóa được: " + ex.Message); }
         });
         if (!isVideo && edit is not null && Path.GetExtension(path).ToLowerInvariant() != ".gif") B("\uE70F Sửa", () => { edit(_path); Close(); });
-        if (isVideo && editVideo is not null) B(" Sửa video", () => { editVideo(_path); Close(); });
+        if (isVideo) B("\uE7A8 Cắt", () => _trimPanel.Visibility = Visibility.Visible);
+
+        var apply = new Button { Content = "Cắt ngay", Padding = new Thickness(10, 5, 10, 5), Style = Ui.Style("PrimaryButton") };
+        apply.Click += async (_, _) =>
+        {
+            if (!TryParseTime(_from.Text, out var a) || !TryParseTime(_to.Text, out var b)) { ShowNote("Nhập thời gian dạng giây, phút:giây (vd 1:30) hoặc giờ:phút:giây."); return; }
+            if (b <= a) { ShowNote("Thời điểm kết thúc phải sau thời điểm bắt đầu."); return; }
+            {
+                apply.IsEnabled = false; apply.Content = "Đang cắt…";
+                var res = await trim(_path, a, b);
+                apply.IsEnabled = true; apply.Content = "Cắt ngay";
+                if (res is not null) { _path = res; _title.Text = Path.GetFileName(res); _trimPanel.Visibility = Visibility.Collapsed; }
+            }
+        };
+        _trimPanel.Children.Add(new TextBlock { Text = "từ", Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+        _trimPanel.Children.Add(_from);
+        _trimPanel.Children.Add(new TextBlock { Text = "đến", Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) });
+        _trimPanel.Children.Add(_to); _trimPanel.Children.Add(apply);
+
         var col = new StackPanel();
         var thumb = Thumbnail(path, isVideo);
         if (thumb is not null) col.Children.Add(thumb);
-        col.Children.Add(_title); col.Children.Add(_note); col.Children.Add(buttons);
+        col.Children.Add(_title); col.Children.Add(_note); col.Children.Add(buttons); col.Children.Add(_trimPanel);
         Content = Ui.Card(col, 12);
 
-        _auto.Tick += (_, _) => { if (!IsMouseOver) Close(); };
+        _auto.Tick += (_, _) => { if (!IsMouseOver && _trimPanel.Visibility != Visibility.Visible) Close(); };
         MouseEnter += (_, _) => _auto.Stop();
         MouseLeave += (_, _) => { _auto.Stop(); _auto.Start(); };
         Loaded += (_, _) =>
@@ -60,6 +82,19 @@ public sealed class PostCapturePopup : Window
     }
 
     void ShowNote(string text) { _note.Text = text; _note.Visibility = Visibility.Visible; }
+
+    /// <summary>"90" = 90 seconds, "1:30" = 1 min 30 s, "0:01:30" = 1 min 30 s.</summary>
+    internal static bool TryParseTime(string text, out TimeSpan t)
+    {
+        t = default;
+        var parts = (text ?? "").Trim().Split(':');
+        if (parts.Length is < 1 or > 3) return false;
+        var nums = new double[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            if (!double.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nums[i]) || nums[i] < 0) return false;
+        t = parts.Length switch { 1 => TimeSpan.FromSeconds(nums[0]), 2 => TimeSpan.FromSeconds(nums[0] * 60 + nums[1]), _ => TimeSpan.FromSeconds(nums[0] * 3600 + nums[1] * 60 + nums[2]) };
+        return true;
+    }
 
     static UIElement? Thumbnail(string path, bool isVideo)
     {
