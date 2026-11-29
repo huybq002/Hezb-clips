@@ -34,6 +34,8 @@ public class AppSettings
     /// <summary>Settings file format; older files are upgraded on load (see SettingsStore).</summary>
     public int SchemaVersion { get; set; }
     public int DelaySeconds { get; set; } = 3;
+    /// <summary>3-2-1 before a recording starts (0 = off). It also hides the audio device start-up from the video.</summary>
+    public int RecordCountdownSeconds { get; set; } = 3;
     public int GifFps { get; set; } = 15;
     public int GifWidth { get; set; } = 960;
     public bool ShowClicks { get; set; } = true;

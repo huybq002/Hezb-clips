@@ -29,7 +29,8 @@ public class VideoRecorderTests
     {
         public Action<ReadOnlyMemory<byte>>? Callback;
         public Func<FakeStream?> CurrentStream = () => null;
-        public void Start(Rectangle r, int fps, Action<ReadOnlyMemory<byte>> cb) => Callback = cb;
+        public readonly ManualResetEventSlim Started = new();
+        public void Start(Rectangle r, int fps, Action<ReadOnlyMemory<byte>> cb) { Callback = cb; Started.Set(); }
         public void Stop() { }
         public void EmitWithDrops(int total, int dropped)
         {
@@ -116,6 +117,33 @@ public class VideoRecorderTests
         Assert.Equal(2, h.VideoProcessCount);
         Assert.DoesNotContain("flags=lanczos", h.SecondVideoArgs);
         Assert.NotNull(r.PendingUpscaleJob);
+    }
+
+    // Audio start-up takes about a second on real hardware. It must not delay the first video frame (the lost-opening bug).
+    class GatedInput(ManualResetEventSlim videoStarted) : IAudioInput
+    {
+        public bool VideoWasRunning;
+        public event Action<Exception?>? Stopped { add { } remove { } }
+        public void Start(Stream wavOut) => VideoWasRunning = videoStarted.Wait(TimeSpan.FromSeconds(3));
+        public void Stop() { }
+    }
+
+    class SingleInputFactory(IAudioInput input) : IAudioInputFactory
+    {
+        public IAudioInput? CreateSystem() => input;
+        public IAudioInput? CreateMicrophone() => null;
+    }
+
+    [Fact] public async Task Video_capture_does_not_wait_for_slow_audio_start()
+    {
+        var frames = new FakeFrames();
+        var audio = new GatedInput(frames.Started);
+        var settings = new AppSettings { OutputDir = Directory.CreateTempSubdirectory().FullName };
+        var rec = new VideoRecorder(frames, new AudioRecorder(new SingleInputFactory(audio)), () => new FakeProcess(_ => { }),
+            new BackgroundUpscaleQueue(new NoopRunner()), VideoEncoder.Libx264, settings);
+        rec.Start(Req(new Rectangle(0, 0, 1280, 720), ExportQuality.P1080, RecordMode.Live, AudioSources.System));
+        await rec.StopAsync();
+        Assert.True(audio.VideoWasRunning, "audio.Start ran to completion before video capture started");
     }
 
     [Fact] public async Task Audio_warning_is_returned_in_result()

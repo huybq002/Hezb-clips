@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Linq;
 using System;
 using System.Collections.Generic;
@@ -408,6 +409,7 @@ public sealed class AppController : IDisposable
             {
                 if (_bar != bar) return;
                 _bar = null;
+                _countCts?.Cancel(); // closed during the countdown: nothing starts
                 if (_recording) _ = StopRecordingAsync();
                 else { CloseFocus(); RestoreMain(); }
             };
@@ -420,7 +422,10 @@ public sealed class AppController : IDisposable
     bool _gifMode;
     System.Windows.Threading.DispatcherTimer? _gifLimit;
 
-    void StartRecording(System.Drawing.Rectangle region, RecordChoices c)
+    CancellationTokenSource? _countCts;
+
+    /// <summary>Record clicked: after the optional 3-2-1 (during which the audio devices warm up), start recording.</summary>
+    async void StartRecording(System.Drawing.Rectangle region, RecordChoices c)
     {
         try
         {
@@ -433,6 +438,31 @@ public sealed class AppController : IDisposable
             var req = c.Gif
                 ? new RecordRequest(region, c.GifFps, AudioSources.None, ExportQuality.P1080, RecordMode.Background, SkipUpscale: true)
                 : new RecordRequest(region, _s.Fps, c.Audio, c.Quality, ModeSelector.Choose(_profile, c.Quality, _s.VideoMode));
+            var seconds = Math.Clamp(_s.RecordCountdownSeconds, 0, 30);
+            if (seconds > 0)
+            {
+                _recorder!.PrepareAudio(req.Audio); // the devices need about a second to start: do it while counting down
+                var cts = _countCts = new CancellationTokenSource();
+                var begun = false;
+                // the recorder needs ~0.4 s to get going: start it just before "0" so the first frame is there when the countdown ends
+                var finished = await Countdown.RunAsync(seconds, "Chuẩn bị để quay…", cts.Token, leadMs: 400, onLead: () => { begun = true; BeginRecording(region, c, req); });
+                if (_countCts == cts) _countCts = null;
+                if (!finished && !begun) _recorder.DiscardAudio();
+                return;
+            }
+            BeginRecording(region, c, req);
+        }
+        catch (Exception ex)
+        {
+            Report("Không bắt đầu quay được", ex);
+            _recorder?.DiscardAudio(); _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
+        }
+    }
+
+    void BeginRecording(System.Drawing.Rectangle region, RecordChoices c, RecordRequest req)
+    {
+        try
+        {
             _recorder!.Start(req);
             _gifMode = c.Gif;
             if (c.Gif)
@@ -443,6 +473,7 @@ public sealed class AppController : IDisposable
                 _gifStarted = DateTime.UtcNow;
             }
             _recording = true;
+            _bar?.MarkStarted();
             RegisterHotkeys(withPause: true); // the pause hotkey only exists while recording
             _focus?.SetState(recording: true);
             StartEffects(region, c);

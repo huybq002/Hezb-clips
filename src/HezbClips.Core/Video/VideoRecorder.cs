@@ -38,6 +38,11 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
     ReadOnlyMemory<byte> _lastFrame;
     public bool IsPaused => _paused;
 
+    /// <summary>Warm up the audio devices (they take about a second to start) while a countdown runs.</summary>
+    public void PrepareAudio(AudioSources which) => audio.Prepare(which);
+    /// <summary>The recording was cancelled before it started: release prepared audio devices.</summary>
+    public void DiscardAudio() => audio.Discard();
+
     /// <summary>Raised when a recording that was downgraded mid-way has been fully assembled.</summary>
     public event Action<string>? Finalized;
     public event Action<Exception, string>? FinalizeFailed;
@@ -52,17 +57,24 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
         _paused = false; _written = 0; _lastFrame = default; _clock.Reset(); _sinceStart.Restart(); _audioAt = _firstFrameAt = default;
         _plan.Clear(); _warnings.Clear(); _monitor = new FrameDropMonitor(); _writeFailed = false;
         _interval = TimeSpan.FromSeconds(1.0 / r.Fps);
-        audio.Start(r.Audio, Path.Combine(_dir, "sys.wav"), Path.Combine(_dir, "mic.wav"));
-        _audioAt = _sinceStart.Elapsed; // audio capture is running from here (starting it takes about a second)
+        // Starting audio takes about a second. Run it beside the video start-up, not before it: otherwise the first
+        // frame comes ~1 s late and that opening stretch is lost. The mux shifts the audio by (first frame - audioAt).
+        var audioStart = Task.Run(() =>
+        {
+            audio.Start(r.Audio, Path.Combine(_dir, "sys.wav"), Path.Combine(_dir, "mic.wav"));
+            return _sinceStart.Elapsed; // audio capture is running from here
+        });
         try
         {
             OpenSegment(scaled: r.Mode == RecordMode.Live);
             frames.Start(new Rectangle(r.Region.X, r.Region.Y, _w, _h), r.Fps, OnFrame);
+            _audioAt = audioStart.GetAwaiter().GetResult();
         }
         catch
         {
             // do not leave audio capture / ffmpeg running when capture could not start
             try { frames.Stop(); } catch (Exception) { }
+            try { audioStart.GetAwaiter().GetResult(); } catch (Exception) { } // let audio.Start finish before audio.Stop
             audio.Stop();
             lock (_lock) { var p = _proc; _proc = null; try { p?.StdIn.Dispose(); } catch (IOException) { } }
             TryDeleteDir(_dir);

@@ -51,7 +51,7 @@ public sealed class RecordControlBar : Window
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Stopwatch _sw = new();
     readonly System.Drawing.Rectangle _region;
-    bool _recording, _paused;
+    bool _recording, _paused, _starting;
 
     public event Action<RecordChoices>? RecordClicked;
     public event Action? StopClicked;
@@ -140,17 +140,29 @@ public sealed class RecordControlBar : Window
     void OnGo()
     {
         if (_recording) { StopClicked?.Invoke(); return; }
+        if (_starting) return;
         var q = _quality.SelectedIndex switch { 1 => ExportQuality.P1440, 2 => ExportQuality.P2160, _ => ExportQuality.P1080 };
         var a = (_sys.IsChecked == true ? AudioSources.System : 0) | (_mic.IsChecked == true ? AudioSources.Microphone : 0);
         var isGif = _gif.IsChecked == true;
         var choices = new RecordChoices(a, q, isGif, GifFpsValues[Math.Max(0, _gifFps.SelectedIndex)], GifWidthValues[Math.Max(0, _gifWidth.SelectedIndex)],
             _clicks.IsChecked == true, _keys.IsChecked == true, _cam.IsChecked == true,
             new WebcamLayout((WebcamShape)Math.Max(0, _camShape.SelectedIndex), (WebcamCorner)Math.Max(0, _camCorner.SelectedIndex), (WebcamSize)Math.Max(0, _camSize.SelectedIndex)));
-        _recording = true; _sw.Restart(); _tick.Start();
-        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _cancel }) c.IsEnabled = false;
+        // the countdown (if any) runs before the recording: options are locked, "Hủy" still works until MarkStarted
+        _starting = true;
+        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _go }) c.IsEnabled = false;
+        _timer.Text = "Chuẩn bị…";
+        RecordClicked?.Invoke(choices);
+    }
+
+    /// <summary>The recording has really started (after the countdown): run the timer and show Stop / Pause.</summary>
+    public void MarkStarted()
+    {
+        if (_recording) return;
+        _starting = false; _recording = true; _sw.Restart(); _tick.Start();
+        _timer.Text = _gif.IsChecked == true ? "00:00 / 01:00" : "00:00";
+        _cancel.IsEnabled = false; _go.IsEnabled = true;
         _go.Content = Ui.Content("\uE71A Dừng"); AutomationProperties.SetName(_go, "Dừng"); _dot.Fill = Ui.Brush("Danger"); _pause.Visibility = Visibility.Visible;
         Dispatcher.BeginInvoke(PlaceNearRegion, DispatcherPriority.Loaded);
-        RecordClicked?.Invoke(choices);
     }
 
     void PlaceNearRegion()

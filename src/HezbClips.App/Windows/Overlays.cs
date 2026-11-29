@@ -1,3 +1,4 @@
+using System.Threading;
 using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -90,10 +91,12 @@ public static class Toast
 /// <summary>Big "3 … 2 … 1" before a delayed capture. Hidden from the capture itself.</summary>
 public static class Countdown
 {
-    public static async Task RunAsync(int seconds)
+    /// <summary>Counts down and returns true, or returns false as soon as <paramref name="ct"/> is cancelled.
+    /// <paramref name="onLead"/> runs <paramref name="leadMs"/> before the end (to start a slow-to-start recorder just in time).</summary>
+    public static async Task<bool> RunAsync(int seconds, string? message = null, CancellationToken ct = default, int leadMs = 0, Action? onLead = null)
     {
         var num = new TextBlock { FontSize = 64, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Accent"), HorizontalAlignment = HorizontalAlignment.Center };
-        var sub = new TextBlock { Text = "Chuẩn bị màn hình để chụp…", Foreground = Ui.Brush("TextDim"), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center };
+        var sub = new TextBlock { Text = message ?? "Chuẩn bị màn hình để chụp…", Foreground = Ui.Brush("TextDim"), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center };
         var col = new StackPanel(); col.Children.Add(num); col.Children.Add(sub);
         var w = new Window
         {
@@ -106,9 +109,23 @@ public static class Countdown
         w.Show();
         var wa = SystemParameters.WorkArea;
         w.Left = wa.Left + (wa.Width - w.ActualWidth) / 2; w.Top = wa.Top + 60;
-        for (int i = seconds; i >= 1; i--) { num.Text = i.ToString(); await Task.Delay(1000); }
-        w.Close();
-        await Task.Delay(200);
+        try
+        {
+            for (int i = seconds; i >= 1; i--)
+            {
+                num.Text = i.ToString();
+                if (i == 1 && onLead is not null && leadMs > 0)
+                {
+                    await Task.Delay(Math.Max(0, 1000 - leadMs), ct);
+                    onLead();
+                    await Task.Delay(Math.Min(leadMs, 1000), ct);
+                }
+                else await Task.Delay(1000, ct);
+            }
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        finally { w.Close(); }
     }
 }
 

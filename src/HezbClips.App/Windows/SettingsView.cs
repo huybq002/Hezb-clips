@@ -18,7 +18,7 @@ public sealed class SettingsView : Grid
     readonly Action _onRedetect;
     readonly Action<AppTheme> _onTheme;
     readonly ComboBox _theme = new(), _imgQuality = new(), _imgFormat = new(), _vidQuality = new(), _mode = new(), _fps = new(),
-        _delay = new(), _gifFps = new(), _gifWidth = new(), _retention = new();
+        _delay = new(), _recCountdown = new(), _gifFps = new(), _gifWidth = new(), _retention = new();
     readonly CheckBox _sys = new() { Content = "Thu âm thanh hệ thống" }, _mic = new() { Content = "Thu microphone" },
         _startup = new() { Content = "Khởi động cùng Windows (chạy ẩn ở khay hệ thống)" },
         _editAfter = new() { Content = "Tự mở trình chỉnh sửa ngay sau khi chụp ảnh" },
@@ -69,6 +69,8 @@ public sealed class SettingsView : Grid
         _imgFormat.ItemsSource = new[] { "PNG (không nén mất dữ liệu)", "WebP", "JPEG" }; _imgFormat.SelectedIndex = (int)s.ImageFormat;
         _delay.ItemsSource = new[] { "3 giây", "5 giây", "10 giây" }; _delay.SelectedIndex = s.DelaySeconds >= 10 ? 2 : s.DelaySeconds >= 5 ? 1 : 0;
         _mode.ItemsSource = new[] { "Tự động (theo cấu hình máy)", "Live (upscale khi quay)", "Nền (upscale sau khi quay)" }; _mode.SelectedIndex = (int)s.VideoMode;
+        _recCountdown.ItemsSource = new[] { "Tắt", "3 giây", "5 giây", "10 giây" };
+        _recCountdown.SelectedIndex = s.RecordCountdownSeconds >= 10 ? 3 : s.RecordCountdownSeconds >= 5 ? 2 : s.RecordCountdownSeconds >= 1 ? 1 : 0;
         _fps.ItemsSource = new[] { "30", "60" }; _fps.SelectedIndex = s.Fps >= 60 ? 1 : 0;
         _gifFps.ItemsSource = new[] { "10 fps", "15 fps", "20 fps", "30 fps" }; _gifFps.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { 10, 15, 20, 30 }, s.GifFps));
         _gifWidth.ItemsSource = new[] { "480 px", "720 px", "960 px", "Giữ nguyên kích thước" }; _gifWidth.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { 480, 720, 960, 0 }, s.GifWidth));
@@ -175,6 +177,7 @@ public sealed class SettingsView : Grid
         Field(p, "Chất lượng video xuất", _vidQuality, "Máy yếu quay ở độ phân giải gốc rồi upscale ở nền.");
         Field(p, "Chế độ quay video", _mode);
         Field(p, "FPS", _fps);
+        Field(p, "Đếm ngược trước khi quay", _recCountdown, "Cho bạn thời gian chuẩn bị, và để thiết bị âm thanh khởi động xong nên video không mất phần đầu.");
         Check(p, _sys, 18); Check(p, _mic, 6);
         p.Children.Add(new TextBlock { Text = "Hiệu ứng mặc định khi quay", FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Text"), Margin = new Thickness(0, 24, 0, 0) });
         Check(p, _clicks, 8); Check(p, _keys, 6); Check(p, _cam, 6);
@@ -311,6 +314,7 @@ public sealed class SettingsView : Grid
         _s.VideoMode = (VideoMode)_mode.SelectedIndex;
         _s.Fps = _fps.SelectedIndex == 1 ? 60 : 30;
         _s.DelaySeconds = _delay.SelectedIndex switch { 2 => 10, 1 => 5, _ => 3 };
+        _s.RecordCountdownSeconds = _recCountdown.SelectedIndex switch { 3 => 10, 2 => 5, 1 => 3, _ => 0 };
         _s.GifFps = new[] { 10, 15, 20, 30 }[Math.Max(0, _gifFps.SelectedIndex)];
         _s.GifWidth = new[] { 480, 720, 960, 0 }[Math.Max(0, _gifWidth.SelectedIndex)];
         _s.LibraryRetentionDays = _retention.SelectedIndex switch { 3 => 90, 2 => 30, 1 => 7, _ => 0 };

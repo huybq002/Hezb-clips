@@ -2,6 +2,9 @@ namespace HezbClips.Core.Audio;
 
 public interface IAudioInput
 {
+    /// <summary>Do the slow device start-up (about a second) now, discarding what is captured, so <see cref="Start"/> is instant.
+    /// Default: nothing to prepare (Start does everything).</summary>
+    void Prepare() { }
     void Start(Stream wavOut);
     void Stop();
     event Action<Exception?> Stopped;
