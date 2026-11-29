@@ -35,7 +35,7 @@ public sealed class LibraryView : DockPanel
     readonly System.Windows.Threading.DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     ScrollViewer? _scroll;
     readonly string? _ffmpeg;
-    readonly Action<string>? _edit, _pin;
+    readonly Action<string>? _edit, _pin, _editVideo;
     readonly WrapPanel _grid = new() { Margin = new Thickness(-6, 4, 0, 12) };
     readonly TextBlock _summary = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _empty = new() { Text = "Chưa có gì ở đây.\nChụp hoặc quay để bắt đầu.", Foreground = Ui.Brush("TextDim"), FontSize = 14, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Visibility = Visibility.Collapsed };
@@ -49,9 +49,9 @@ public sealed class LibraryView : DockPanel
     /// <summary>Point the gallery at another folder (after Settings changed it).</summary>
     public void SetFolder(string dir) { _dirValue = dir; Watch(); Invalidate(); }
 
-    public LibraryView(string outputDir, string? ffmpeg, string dataDir, Action<string>? edit, Action<string>? pin = null)
+    public LibraryView(string outputDir, string? ffmpeg, string dataDir, Action<string>? edit, Action<string>? pin = null, Action<string>? editVideo = null)
     {
-        _dirValue = outputDir; _ffmpeg = ffmpeg; _thumbCache = Path.Combine(dataDir, "thumbs"); _edit = edit; _pin = pin;
+        _dirValue = outputDir; _ffmpeg = ffmpeg; _thumbCache = Path.Combine(dataDir, "thumbs"); _edit = edit; _pin = pin; _editVideo = editVideo;
         _meta = new LibraryMetaStore(Path.Combine(dataDir, "library.json"));
 
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -191,6 +191,7 @@ public sealed class LibraryView : DockPanel
         var menu = new ContextMenu();
         void M(string text, Action act) { var mi = new MenuItem { Header = Ui.Content(text) }; mi.Click += (_, _) => act(); menu.Items.Add(mi); }
         if (item.Kind != MediaKind.Video && _pin is not null) M("\uE718 Ghim lên màn hình", () => _pin(item.Path));
+        if (item.Kind == MediaKind.Video && _editVideo is not null) M(" Chỉnh sửa video", () => _editVideo(item.Path));
         M("\uE8EC Gắn thẻ…", () => EditTags(item));
         M("\uE71B Copy đường dẫn", () => { try { Clipboard.SetText(item.Path); } catch (Exception) { } });
         more.Click += (_, e) => { menu.PlacementTarget = more; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; e.Handled = true; };
