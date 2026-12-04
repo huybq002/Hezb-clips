@@ -1,3 +1,5 @@
+using HezbClips.Core.Localization;
+
 namespace HezbClips.Core.Settings;
 
 /// <summary>Single-letter shortcuts for the image editor tools (configurable in Settings).</summary>
@@ -33,8 +35,8 @@ public static class EditorShortcuts
     {
         foreach (var t in Tools)
             if (!keys.TryGetValue(t, out var k) || !IsValidKey(k?.Trim().ToUpperInvariant()))
-                return $"Phím cho công cụ '{t}' phải là một chữ cái A-Z (trừ C).";
+                return Loc.T("Phím cho công cụ '{0}' phải là một chữ cái A-Z (trừ C).", t);
         var dup = Tools.GroupBy(t => keys[t].Trim().ToUpperInvariant()).FirstOrDefault(g => g.Count() > 1);
-        return dup is null ? null : $"Phím {dup.Key} bị dùng cho nhiều công cụ.";
+        return dup is null ? null : Loc.T("Phím {0} bị dùng cho nhiều công cụ.", dup.Key);
     }
 }

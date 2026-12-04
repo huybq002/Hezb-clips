@@ -1,4 +1,6 @@
 
+using HezbClips.Core.Localization;
+
 namespace HezbClips.Core.Imaging;
 
 /// <summary>The scroll-and-stitch loop, independent of Windows: the caller supplies how to grab a frame and how to scroll.</summary>
@@ -18,13 +20,13 @@ public static class ScrollCapture
         using var first = capture();
         using var acc = new ScrollAccumulator(first);
         int steps = 0, idleScrolls = 0, noMatch = 0;
-        var reason = "đủ giới hạn";
+        var reason = Loc.T("đủ giới hạn");
         var scrolled = true;
 
         for (; steps < o.MaxSteps; steps++)
         {
-            if (cancelled()) { reason = "đã dừng theo yêu cầu"; break; }
-            if (acc.Height >= o.MaxHeight) { reason = "đạt giới hạn chiều cao"; break; }
+            if (cancelled()) { reason = Loc.T("đã dừng theo yêu cầu"); break; }
+            if (acc.Height >= o.MaxHeight) { reason = Loc.T("đạt giới hạn chiều cao"); break; }
             if (scrolled) scroll(notches);
 
             using var next = WaitForStill(capture, sleep, o.Settle);
@@ -37,7 +39,7 @@ public static class ScrollCapture
                     // nothing moved: either the page is at its end, or the scroll has not started yet. Try twice more.
                     if (++idleScrolls >= 3)
                     {
-                        reason = acc.Height == first.Height ? "trang không cuộn" : "đã tới cuối trang";
+                        reason = acc.Height == first.Height ? Loc.T("trang không cuộn") : Loc.T("đã tới cuối trang");
                         goto done;
                     }
                     // the wheel did nothing at all: try the keyboard once (some pages/controls ignore the wheel)
@@ -48,7 +50,7 @@ public static class ScrollCapture
                     // distance the last scrolls moved if the frame really changed, otherwise give up
                     scrolled = false;
                     onNoMatch?.Invoke(acc.LastFrame, next);
-                    if (++noMatch >= 3) { reason = "không ghép được thêm"; goto done; }
+                    if (++noMatch >= 3) { reason = Loc.T("không ghép được thêm"); goto done; }
                     sleep(300); break;
             }
         }

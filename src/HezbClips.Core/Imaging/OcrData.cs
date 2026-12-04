@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using HezbClips.Core.Tools;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.Core.Imaging;
 
@@ -58,7 +59,7 @@ public static class OcrData
             {
                 var before = done;
                 await installer.DownloadAsync(f.Url, tmp, new Progress<double>(p => progress?.Report((before + p * f.Size) / total)), ct);
-                if (!VerifySha256(tmp, f.Sha256)) throw new InvalidDataException("Dữ liệu OCR tải về không khớp mã SHA-256: " + f.Name);
+                if (!VerifySha256(tmp, f.Sha256)) throw new InvalidDataException(Loc.T("Dữ liệu OCR tải về không khớp mã SHA-256: ") + f.Name);
                 File.Move(tmp, Path.Combine(dir, f.Name), overwrite: true);
                 done += f.Size;
             }

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.Core.Tools;
 
@@ -22,7 +23,7 @@ public class ToolInstaller(HttpClient http)
 
             // some archives wrap everything in one folder: find the exe wherever it is
             var exe = Directory.EnumerateFiles(staging, RealEsrganExe, SearchOption.AllDirectories).FirstOrDefault()
-                ?? throw new InvalidDataException("Gói tải về không chứa " + RealEsrganExe);
+                ?? throw new InvalidDataException(Loc.T("Gói tải về không chứa ") + RealEsrganExe);
             var root = Path.GetDirectoryName(exe)!;
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             // swap folders: if the old exe is busy (an upscale is running) the rename fails and the old install stays intact
@@ -31,7 +32,7 @@ public class ToolInstaller(HttpClient http)
             if (Directory.Exists(dest))
             {
                 try { Directory.Move(dest, old); }
-                catch (IOException) { throw new IOException("Real-ESRGAN đang được dùng (đang upscale). Hãy thử lại khi upscale xong."); }
+                catch (IOException) { throw new IOException(Loc.T("Real-ESRGAN đang được dùng (đang upscale). Hãy thử lại khi upscale xong.")); }
             }
             try { Directory.Move(root, dest); }
             catch { if (Directory.Exists(old) && !Directory.Exists(dest)) Directory.Move(old, dest); throw; }
@@ -69,7 +70,7 @@ public class ToolInstaller(HttpClient http)
         {
             var target = Path.GetFullPath(Path.Combine(destDir, entry.FullName));
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Gói tải về có đường dẫn không hợp lệ: " + entry.FullName);
+                throw new InvalidDataException(Loc.T("Gói tải về có đường dẫn không hợp lệ: ") + entry.FullName);
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             entry.ExtractToFile(target, overwrite: true);
