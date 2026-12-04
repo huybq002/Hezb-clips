@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using HezbClips.Core.Hotkeys;
 using HezbClips.Core.Settings;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -19,7 +20,7 @@ public sealed class MainWindow : Window
     readonly LibraryView _library;
     readonly SettingsView _settings;
     readonly ContentControl _body = new();
-    readonly Button _gear = new() { Content = Ui.Glyph("\uE713", 16), ToolTip = "Cài đặt", Style = Ui.Style("IconButton") };
+    readonly Button _gear = new() { Content = Ui.Glyph("\uE713", 16), ToolTip = Loc.T("Cài đặt"), Style = Ui.Style("IconButton") };
     readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Text"), VerticalAlignment = VerticalAlignment.Center };
     bool _inSettings;
     readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 10, 0) };
@@ -71,16 +72,16 @@ public sealed class MainWindow : Window
     public void UpdateHotkeys(AppSettings s)
     {
         _actions.Children.Clear();
-        _actions.Children.Add(Action("\uE7A8", "Chụp vùng", s.HotkeyRegionShot, _a.Region, primary: true));
-        _actions.Children.Add(Action("\uE7F4", "Toàn màn hình", s.HotkeyFullShot, _a.Full));
-        _actions.Children.Add(Action("\uE7C8", "Quay video", s.HotkeyRecord, _a.Record));
-        _actions.Children.Add(Action("GIF", "Quay GIF", s.HotkeyGif, _a.Gif));
+        _actions.Children.Add(Action("\uE7A8", Loc.T("Chụp vùng"), s.HotkeyRegionShot, _a.Region, primary: true));
+        _actions.Children.Add(Action("\uE7F4", Loc.T("Toàn màn hình"), s.HotkeyFullShot, _a.Full));
+        _actions.Children.Add(Action("\uE7C8", Loc.T("Quay video"), s.HotkeyRecord, _a.Record));
+        _actions.Children.Add(Action("GIF", Loc.T("Quay GIF"), s.HotkeyGif, _a.Gif));
         _tools.Children.Clear();
-        _tools.Children.Add(new TextBlock { Text = "Công cụ nhanh", Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 4) });
-        _tools.Children.Add(Chip("\uE8A7", "Cửa sổ", "Chụp cửa sổ đang focus", s.HotkeyWindowShot, _a.Window));
-        _tools.Children.Add(Chip("\uE916", "Chụp trễ", $"Đếm ngược {s.DelaySeconds} giây rồi chụp toàn màn hình", s.HotkeyDelayShot, _a.Delay));
-        _tools.Children.Add(Chip("\uE718", "Chụp & ghim", "Chụp vùng và ghim lên màn hình", s.HotkeyPinShot, _a.Pin));
-        _tools.Children.Add(Chip("\uE70D", "Cuộn trang", "Chụp trang dài bằng cách tự cuộn", s.HotkeyScroll, _a.Scroll));
+        _tools.Children.Add(new TextBlock { Text = Loc.T("Công cụ nhanh"), Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 4) });
+        _tools.Children.Add(Chip("\uE8A7", Loc.T("Cửa sổ"), Loc.T("Chụp cửa sổ đang focus"), s.HotkeyWindowShot, _a.Window));
+        _tools.Children.Add(Chip("\uE916", Loc.T("Chụp trễ"), Loc.T("Đếm ngược {0} giây rồi chụp toàn màn hình", s.DelaySeconds), s.HotkeyDelayShot, _a.Delay));
+        _tools.Children.Add(Chip("\uE718", Loc.T("Chụp & ghim"), Loc.T("Chụp vùng và ghim lên màn hình"), s.HotkeyPinShot, _a.Pin));
+        _tools.Children.Add(Chip("\uE70D", Loc.T("Cuộn trang"), Loc.T("Chụp trang dài bằng cách tự cuộn"), s.HotkeyScroll, _a.Scroll));
     }
 
     static Button Chip(string icon, string text, string tip, string hotkey, Action click)
@@ -106,13 +107,13 @@ public sealed class MainWindow : Window
 
     public void ShowLibrary()
     {
-        _inSettings = false; _body.Content = _library; _gear.Content = Ui.Glyph("\uE713", 16); _gear.ToolTip = "Cài đặt";
+        _inSettings = false; _body.Content = _library; _gear.Content = Ui.Glyph("\uE713", 16); _gear.ToolTip = Loc.T("Cài đặt");
         _library.Reload();
     }
 
     public void ShowSettings(string? section = null)
     {
-        _inSettings = true; _body.Content = _settings; _gear.Content = Ui.Glyph("\uE711", 14); _gear.ToolTip = "Đóng cài đặt (Esc)";
+        _inSettings = true; _body.Content = _settings; _gear.Content = Ui.Glyph("\uE711", 14); _gear.ToolTip = Loc.T("Đóng cài đặt (Esc)");
         if (section is not null) _settings.ShowSection(section);
     }
 

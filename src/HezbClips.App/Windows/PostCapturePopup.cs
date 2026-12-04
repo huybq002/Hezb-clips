@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -37,30 +38,30 @@ public sealed class PostCapturePopup : Window
         var copyBtn = B("\uE8C8 Copy", () => { });
         copyBtn.Style = Ui.Style("PrimaryButton");
         copyBtn.Click += (_, _) => { if (Copy()) FlashCopied(copyBtn); };
-        B("\uE838 Mở thư mục", () => Process.Start("explorer.exe", $"/select,\"{_path}\""));
-        B("\uE74D Xóa", () =>
+        B(Loc.T("\uE838 Mở thư mục"), () => Process.Start("explorer.exe", $"/select,\"{_path}\""));
+        B(Loc.T("\uE74D Xóa"), () =>
         {
             try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(_path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); Close(); }
-            catch (Exception ex) { ShowNote("Không xóa được: " + ex.Message); }
+            catch (Exception ex) { ShowNote(Loc.T("Không xóa được: ") + ex.Message); }
         });
-        if (!isVideo && edit is not null && Path.GetExtension(path).ToLowerInvariant() != ".gif") B("\uE70F Sửa", () => { edit(_path); Close(); });
-        if (isVideo) B("\uE7A8 Cắt", () => _trimPanel.Visibility = Visibility.Visible);
+        if (!isVideo && edit is not null && Path.GetExtension(path).ToLowerInvariant() != ".gif") B(Loc.T("\uE70F Sửa"), () => { edit(_path); Close(); });
+        if (isVideo) B(Loc.T("\uE7A8 Cắt"), () => _trimPanel.Visibility = Visibility.Visible);
 
-        var apply = new Button { Content = "Cắt ngay", Padding = new Thickness(10, 5, 10, 5), Style = Ui.Style("PrimaryButton") };
+        var apply = new Button { Content = Loc.T("Cắt ngay"), Padding = new Thickness(10, 5, 10, 5), Style = Ui.Style("PrimaryButton") };
         apply.Click += async (_, _) =>
         {
-            if (!TryParseTime(_from.Text, out var a) || !TryParseTime(_to.Text, out var b)) { ShowNote("Nhập thời gian dạng giây, phút:giây (vd 1:30) hoặc giờ:phút:giây."); return; }
-            if (b <= a) { ShowNote("Thời điểm kết thúc phải sau thời điểm bắt đầu."); return; }
+            if (!TryParseTime(_from.Text, out var a) || !TryParseTime(_to.Text, out var b)) { ShowNote(Loc.T("Nhập thời gian dạng giây, phút:giây (vd 1:30) hoặc giờ:phút:giây.")); return; }
+            if (b <= a) { ShowNote(Loc.T("Thời điểm kết thúc phải sau thời điểm bắt đầu.")); return; }
             {
-                apply.IsEnabled = false; apply.Content = "Đang cắt…";
+                apply.IsEnabled = false; apply.Content = Loc.T("Đang cắt…");
                 var res = await trim(_path, a, b);
-                apply.IsEnabled = true; apply.Content = "Cắt ngay";
+                apply.IsEnabled = true; apply.Content = Loc.T("Cắt ngay");
                 if (res is not null) { _path = res; _title.Text = Path.GetFileName(res); _trimPanel.Visibility = Visibility.Collapsed; }
             }
         };
-        _trimPanel.Children.Add(new TextBlock { Text = "từ", Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+        _trimPanel.Children.Add(new TextBlock { Text = Loc.T("từ"), Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
         _trimPanel.Children.Add(_from);
-        _trimPanel.Children.Add(new TextBlock { Text = "đến", Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) });
+        _trimPanel.Children.Add(new TextBlock { Text = Loc.T("đến"), Foreground = Ui.Brush("TextDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) });
         _trimPanel.Children.Add(_to); _trimPanel.Children.Add(apply);
 
         var col = new StackPanel();
@@ -118,7 +119,7 @@ public sealed class PostCapturePopup : Window
     {
         var accent = ((SolidColorBrush)Ui.Brush("Accent")).Color;
         var brush = new SolidColorBrush(Color.FromRgb(46, 160, 67));
-        b.Background = brush; b.Content = Ui.Content("\uE73E Đã copy");
+        b.Background = brush; b.Content = Ui.Content(Loc.T("\uE73E Đã copy"));
         b.RenderTransformOrigin = new Point(0.5, 0.5);
         var st = new ScaleTransform(1, 1); b.RenderTransform = st;
         var pulse = new System.Windows.Media.Animation.DoubleAnimation(1, 1.12, TimeSpan.FromMilliseconds(120)) { AutoReverse = true };

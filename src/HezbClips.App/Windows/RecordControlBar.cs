@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using HezbClips.Core.Audio;
 using HezbClips.Core.Settings;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -28,26 +29,26 @@ public sealed class RecordControlBar : Window
     static readonly int[] GifFpsValues = { 10, 15, 20, 30 };
     static readonly int[] GifWidthValues = { 480, 720, 960, 0 };
 
-    readonly ToggleButton _sys = new() { Content = Ui.Content("\uE767 Âm thanh máy"), Margin = new Thickness(0, 0, 6, 0) };
+    readonly ToggleButton _sys = new() { Content = Ui.Content(Loc.T("\uE767 Âm thanh máy")), Margin = new Thickness(0, 0, 6, 0) };
     readonly ToggleButton _mic = new() { Content = Ui.Content("\uE720 Mic"), Margin = new Thickness(0, 0, 6, 0) };
-    readonly ToggleButton _gif = new() { Content = "GIF ≤60s", Margin = new Thickness(0, 0, 10, 0), ToolTip = "Quay thành ảnh GIF, tối đa 60 giây, không có âm thanh" };
+    readonly ToggleButton _gif = new() { Content = "GIF ≤60s", Margin = new Thickness(0, 0, 10, 0), ToolTip = Loc.T("Quay thành ảnh GIF, tối đa 60 giây, không có âm thanh") };
     readonly ComboBox _quality = new() { Margin = new Thickness(0, 0, 10, 0), Width = 76 };
-    readonly ComboBox _gifFps = new() { Margin = new Thickness(0, 0, 6, 0), Width = 74, Visibility = Visibility.Collapsed, ToolTip = "Số khung hình/giây của GIF" };
-    readonly ComboBox _gifWidth = new() { Margin = new Thickness(0, 0, 10, 0), Width = 92, Visibility = Visibility.Collapsed, ToolTip = "Chiều rộng tối đa của GIF" };
-    readonly ToggleButton _clicks = new() { Content = "Click", Margin = new Thickness(0, 0, 6, 0), ToolTip = "Hiện vòng tròn khi bấm chuột trong video" };
-    readonly ToggleButton _keys = new() { Content = Ui.Content("\uE765 Phím"), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Hiện phím bấm trong video" };
-    readonly ToggleButton _cam = new() { Content = Ui.Content("\uE8B8 Webcam"), ToolTip = "Hiện webcam ở góc vùng quay" };
-    static readonly string[] ShapeNames = { "Tròn", "Bo góc", "Chữ nhật 16:9" };
-    static readonly string[] CornerNames = { "Dưới phải", "Dưới trái", "Trên phải", "Trên trái" };
-    static readonly string[] SizeNames = { "Nhỏ", "Vừa", "Lớn" };
-    readonly ComboBox _camShape = new() { Margin = new Thickness(6, 0, 0, 0), Width = 118, Visibility = Visibility.Collapsed, ToolTip = "Hình dạng webcam" };
-    readonly ComboBox _camCorner = new() { Margin = new Thickness(6, 0, 0, 0), Width = 96, Visibility = Visibility.Collapsed, ToolTip = "Vị trí webcam (vẫn kéo thả được khi đang quay)" };
-    readonly ComboBox _camSize = new() { Margin = new Thickness(6, 0, 0, 0), Width = 74, Visibility = Visibility.Collapsed, ToolTip = "Kích thước webcam" };
+    readonly ComboBox _gifFps = new() { Margin = new Thickness(0, 0, 6, 0), Width = 74, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Số khung hình/giây của GIF") };
+    readonly ComboBox _gifWidth = new() { Margin = new Thickness(0, 0, 10, 0), Width = 92, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Chiều rộng tối đa của GIF") };
+    readonly ToggleButton _clicks = new() { Content = "Click", Margin = new Thickness(0, 0, 6, 0), ToolTip = Loc.T("Hiện vòng tròn khi bấm chuột trong video") };
+    readonly ToggleButton _keys = new() { Content = Ui.Content(Loc.T("\uE765 Phím")), Margin = new Thickness(0, 0, 6, 0), ToolTip = Loc.T("Hiện phím bấm trong video") };
+    readonly ToggleButton _cam = new() { Content = Ui.Content("\uE8B8 Webcam"), ToolTip = Loc.T("Hiện webcam ở góc vùng quay") };
+    static string[] ShapeNames => new[] { Loc.T("Tròn"), Loc.T("Bo góc"), Loc.T("Chữ nhật 16:9") };
+    static string[] CornerNames => new[] { Loc.T("Dưới phải"), Loc.T("Dưới trái"), Loc.T("Trên phải"), Loc.T("Trên trái") };
+    static string[] SizeNames => new[] { Loc.T("Nhỏ"), Loc.T("Vừa"), Loc.T("Lớn") };
+    readonly ComboBox _camShape = new() { Margin = new Thickness(6, 0, 0, 0), Width = 118, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Hình dạng webcam") };
+    readonly ComboBox _camCorner = new() { Margin = new Thickness(6, 0, 0, 0), Width = 96, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Vị trí webcam (vẫn kéo thả được khi đang quay)") };
+    readonly ComboBox _camSize = new() { Margin = new Thickness(6, 0, 0, 0), Width = 74, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Kích thước webcam") };
     readonly System.Windows.Shapes.Ellipse _dot = new() { Width = 9, Height = 9, Fill = Ui.Brush("Disabled"), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _timer = new() { Text = "00:00", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 0), FontFamily = new FontFamily("Consolas"), FontSize = 15, Foreground = Ui.Brush("Text") };
-    readonly Button _go = new() { Content = Ui.Content("\uE7C8 Quay"), Padding = new Thickness(16, 6, 16, 6), Style = Ui.Style("DangerButton") };
-    readonly Button _pause = new() { Content = Ui.Content("\uE769 Tạm dừng"), Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
-    readonly Button _cancel = new() { Content = "Hủy", Margin = new Thickness(6, 0, 0, 0) };
+    readonly Button _go = new() { Content = Ui.Content(Loc.T("\uE7C8 Quay")), Padding = new Thickness(16, 6, 16, 6), Style = Ui.Style("DangerButton") };
+    readonly Button _pause = new() { Content = Ui.Content(Loc.T("\uE769 Tạm dừng")), Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
+    readonly Button _cancel = new() { Content = Loc.T("Hủy"), Margin = new Thickness(6, 0, 0, 0) };
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Stopwatch _sw = new();
     readonly System.Drawing.Rectangle _region;
@@ -65,21 +66,21 @@ public sealed class RecordControlBar : Window
         SizeToContent = SizeToContent.WidthAndHeight; ShowActivated = false;
         AllowsTransparency = true; Background = Brushes.Transparent;
         // names for screen readers and UI automation (the visible content is icon + text)
-        AutomationProperties.SetName(_sys, "Âm thanh máy"); AutomationProperties.SetName(_mic, "Mic"); AutomationProperties.SetName(_gif, "GIF");
-        AutomationProperties.SetName(_clicks, "Hiện click"); AutomationProperties.SetName(_keys, "Hiện phím"); AutomationProperties.SetName(_cam, "Webcam");
-        AutomationProperties.SetName(_go, "Quay"); AutomationProperties.SetName(_pause, "Tạm dừng"); AutomationProperties.SetName(_cancel, "Hủy");
+        AutomationProperties.SetName(_sys, Loc.T("Âm thanh máy")); AutomationProperties.SetName(_mic, "Mic"); AutomationProperties.SetName(_gif, "GIF");
+        AutomationProperties.SetName(_clicks, Loc.T("Hiện click")); AutomationProperties.SetName(_keys, Loc.T("Hiện phím")); AutomationProperties.SetName(_cam, "Webcam");
+        AutomationProperties.SetName(_go, Loc.T("Quay")); AutomationProperties.SetName(_pause, Loc.T("Tạm dừng")); AutomationProperties.SetName(_cancel, Loc.T("Hủy"));
         _sys.IsChecked = s.CaptureSystemAudio; _mic.IsChecked = s.CaptureMicrophone;
         _clicks.IsChecked = s.ShowClicks; _keys.IsChecked = s.ShowKeys; _cam.IsChecked = s.Webcam;
         foreach (var n in ShapeNames) _camShape.Items.Add(n);
         foreach (var n in CornerNames) _camCorner.Items.Add(n);
         foreach (var n in SizeNames) _camSize.Items.Add(n);
         _camShape.SelectedIndex = (int)s.WebcamShape; _camCorner.SelectedIndex = (int)s.WebcamCorner; _camSize.SelectedIndex = (int)s.WebcamSize;
-        AutomationProperties.SetName(_camShape, "Hình dạng webcam"); AutomationProperties.SetName(_camCorner, "Vị trí webcam"); AutomationProperties.SetName(_camSize, "Kích thước webcam");
+        AutomationProperties.SetName(_camShape, Loc.T("Hình dạng webcam")); AutomationProperties.SetName(_camCorner, Loc.T("Vị trí webcam")); AutomationProperties.SetName(_camSize, Loc.T("Kích thước webcam"));
         _quality.Items.Add("1080p"); _quality.Items.Add("2K"); _quality.Items.Add("4K");
         _quality.SelectedIndex = s.VideoQuality switch { ExportQuality.P1440 => 1, ExportQuality.P2160 => 2, _ => 0 };
         foreach (var f in GifFpsValues) _gifFps.Items.Add($"{f} fps");
         _gifFps.SelectedIndex = Math.Max(0, Array.IndexOf(GifFpsValues, s.GifFps));
-        foreach (var w in GifWidthValues) _gifWidth.Items.Add(w == 0 ? "Gốc" : $"{w}px");
+        foreach (var w in GifWidthValues) _gifWidth.Items.Add(w == 0 ? Loc.T("Gốc") : $"{w}px");
         _gifWidth.SelectedIndex = Math.Max(0, Array.IndexOf(GifWidthValues, s.GifWidth));
 
         var options = new StackPanel { Orientation = Orientation.Horizontal };
@@ -132,8 +133,8 @@ public sealed class RecordControlBar : Window
         if (!_recording || _paused == paused) return;
         _paused = paused;
         if (paused) _sw.Stop(); else _sw.Start();
-        _pause.Content = Ui.Content(paused ? "\uE768 Tiếp tục" : "\uE769 Tạm dừng");
-        AutomationProperties.SetName(_pause, paused ? "Tiếp tục" : "Tạm dừng");
+        _pause.Content = Ui.Content(paused ? Loc.T("\uE768 Tiếp tục") : Loc.T("\uE769 Tạm dừng"));
+        AutomationProperties.SetName(_pause, paused ? Loc.T("Tiếp tục") : Loc.T("Tạm dừng"));
         _dot.Fill = Ui.Brush(paused ? "Disabled" : "Danger");
     }
 
@@ -150,7 +151,7 @@ public sealed class RecordControlBar : Window
         // the countdown (if any) runs before the recording: options are locked, "Hủy" still works until MarkStarted
         _starting = true;
         foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _go }) c.IsEnabled = false;
-        _timer.Text = "Chuẩn bị…";
+        _timer.Text = Loc.T("Chuẩn bị…");
         RecordClicked?.Invoke(choices);
     }
 
@@ -161,7 +162,7 @@ public sealed class RecordControlBar : Window
         _starting = false; _recording = true; _sw.Restart(); _tick.Start();
         _timer.Text = _gif.IsChecked == true ? "00:00 / 01:00" : "00:00";
         _cancel.IsEnabled = false; _go.IsEnabled = true;
-        _go.Content = Ui.Content("\uE71A Dừng"); AutomationProperties.SetName(_go, "Dừng"); _dot.Fill = Ui.Brush("Danger"); _pause.Visibility = Visibility.Visible;
+        _go.Content = Ui.Content(Loc.T("\uE71A Dừng")); AutomationProperties.SetName(_go, Loc.T("Dừng")); _dot.Fill = Ui.Brush("Danger"); _pause.Visibility = Visibility.Visible;
         Dispatcher.BeginInvoke(PlaceNearRegion, DispatcherPriority.Loaded);
     }
 

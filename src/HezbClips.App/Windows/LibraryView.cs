@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using HezbClips.Core.Output;
 using Microsoft.VisualBasic.FileIO;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -20,8 +21,8 @@ public sealed class LibraryView : DockPanel
 {
     readonly string _thumbCache;
     readonly LibraryMetaStore _meta;
-    readonly TextBox _search = new() { Width = 200, Margin = new Thickness(6, 0, 0, 0), ToolTip = "Tìm theo tên file hoặc #thẻ" };
-    readonly TextBlock _searchHint = new() { Text = "Tìm tên hoặc #thẻ", Foreground = Ui.Brush("Disabled"), FontSize = 13, IsHitTestVisible = false, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBox _search = new() { Width = 200, Margin = new Thickness(6, 0, 0, 0), ToolTip = Loc.T("Tìm theo tên file hoặc #thẻ") };
+    readonly TextBlock _searchHint = new() { Text = Loc.T("Tìm tên hoặc #thẻ"), Foreground = Ui.Brush("Disabled"), FontSize = 13, IsHitTestVisible = false, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     bool _starOnly;
     // cached directory scan + folder watcher: the disk is only re-read when something really changed
     IReadOnlyList<MediaItem> _all = Array.Empty<MediaItem>();
@@ -38,7 +39,7 @@ public sealed class LibraryView : DockPanel
     readonly Action<string>? _edit, _pin;
     readonly WrapPanel _grid = new() { Margin = new Thickness(-6, 4, 0, 12) };
     readonly TextBlock _summary = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock _empty = new() { Text = "Chưa có gì ở đây.\nChụp hoặc quay để bắt đầu.", Foreground = Ui.Brush("TextDim"), FontSize = 14, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Visibility = Visibility.Collapsed };
+    readonly TextBlock _empty = new() { Text = Loc.T("Chưa có gì ở đây.\nChụp hoặc quay để bắt đầu."), Foreground = Ui.Brush("TextDim"), FontSize = 14, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Visibility = Visibility.Collapsed };
     readonly List<ToggleButton> _chips = new();
     MediaKind? _filter;
     int _version;
@@ -56,9 +57,9 @@ public sealed class LibraryView : DockPanel
 
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
         var right = new StackPanel { Orientation = Orientation.Horizontal };
-        var openDir = new Button { Content = Ui.Content("\uE838 Mở thư mục"), Margin = new Thickness(8, 0, 0, 0) };
+        var openDir = new Button { Content = Ui.Content(Loc.T("\uE838 Mở thư mục")), Margin = new Thickness(8, 0, 0, 0) };
         openDir.Click += (_, _) => { try { Directory.CreateDirectory(_dir); Process.Start("explorer.exe", $"\"{_dir}\""); } catch (Exception) { } };
-        var refresh = new Button { Content = Ui.Glyph("\uE72C"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 6, 10, 6), ToolTip = "Làm mới (F5)" };
+        var refresh = new Button { Content = Ui.Glyph("\uE72C"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 6, 10, 6), ToolTip = Loc.T("Làm mới (F5)") };
         refresh.Click += (_, _) => Invalidate();
         right.Children.Add(_summary); right.Children.Add(openDir); right.Children.Add(refresh);
         DockPanel.SetDock(right, Dock.Right);
@@ -69,8 +70,8 @@ public sealed class LibraryView : DockPanel
             c.Click += (_, _) => { _filter = kind; foreach (var o in _chips) o.IsChecked = o == c; Rebuild(); };
             _chips.Add(c); chips.Children.Add(c);
         }
-        Chip("Tất cả", null); Chip("\uE91B Ảnh", MediaKind.Image); Chip("\uE714 Video", MediaKind.Video); Chip("GIF", MediaKind.Gif);
-        var starChip = new ToggleButton { Content = Ui.Content("\uE734 Gắn sao"), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Chỉ hiện file đã gắn sao" };
+        Chip(Loc.T("Tất cả"), null); Chip(Loc.T("\uE91B Ảnh"), MediaKind.Image); Chip("\uE714 Video", MediaKind.Video); Chip("GIF", MediaKind.Gif);
+        var starChip = new ToggleButton { Content = Ui.Content(Loc.T("\uE734 Gắn sao")), Margin = new Thickness(0, 0, 6, 0), ToolTip = Loc.T("Chỉ hiện file đã gắn sao") };
         starChip.Click += (_, _) => { _starOnly = starChip.IsChecked == true; Rebuild(); };
         chips.Children.Add(starChip);
         var searchBox = new Grid(); searchBox.Children.Add(_search); searchBox.Children.Add(_searchHint);
@@ -139,7 +140,7 @@ public sealed class LibraryView : DockPanel
     void Rebuild()
     {
         _shown = LibraryQuery.Filter(_all, _meta, _search.Text, _starOnly, _filter).ToList();
-        _summary.Text = _shown.Count == _all.Count ? $"{_all.Count} mục · {FormatSize(_all.Sum(i => i.Size))}" : $"{_shown.Count}/{_all.Count} mục";
+        _summary.Text = _shown.Count == _all.Count ? Loc.T("{0} mục · {1}", _all.Count, FormatSize(_all.Sum(i => i.Size))) : Loc.T("{0}/{1} mục", _shown.Count, _all.Count);
         _empty.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var sig = _filter + ":" + _starOnly + ":" + _search.Text + ":" + _shown.Count + ":" + (_shown.Count > 0 ? _shown[0].Path + _shown[0].Modified.Ticks + _shown[^1].Path : "") + ":" + _all.Count;
         if (_grid.Tag as string == sig) return; // nothing visible changed: keep the cards
@@ -184,15 +185,15 @@ public sealed class LibraryView : DockPanel
 
         // top-left: star toggle · top-right: "⋯" menu with the less common actions
         var starred = _meta.IsStarred(item.Path);
-        var star = OverlayButton(starred ? "\uE735" : "\uE734", starred ? "Bỏ sao" : "Gắn sao", HorizontalAlignment.Left);
+        var star = OverlayButton(starred ? "\uE735" : "\uE734", starred ? Loc.T("Bỏ sao") : Loc.T("Gắn sao"), HorizontalAlignment.Left);
         if (starred) star.Foreground = new SolidColorBrush(Color.FromRgb(255, 214, 10));
         star.Click += (_, e) => { _meta.ToggleStar(item.Path); Repaint(); e.Handled = true; };
-        var more = OverlayButton("\uE712", "Thêm thao tác", HorizontalAlignment.Right);
+        var more = OverlayButton("\uE712", Loc.T("Thêm thao tác"), HorizontalAlignment.Right);
         var menu = new ContextMenu();
         void M(string text, Action act) { var mi = new MenuItem { Header = Ui.Content(text) }; mi.Click += (_, _) => act(); menu.Items.Add(mi); }
-        if (item.Kind != MediaKind.Video && _pin is not null) M("\uE718 Ghim lên màn hình", () => _pin(item.Path));
-        M("\uE8EC Gắn thẻ…", () => EditTags(item));
-        M("\uE71B Copy đường dẫn", () => { try { Clipboard.SetText(item.Path); } catch (Exception) { } });
+        if (item.Kind != MediaKind.Video && _pin is not null) M(Loc.T("\uE718 Ghim lên màn hình"), () => _pin(item.Path));
+        M(Loc.T("\uE8EC Gắn thẻ…"), () => EditTags(item));
+        M(Loc.T("\uE71B Copy đường dẫn"), () => { try { Clipboard.SetText(item.Path); } catch (Exception) { } });
         more.Click += (_, e) => { menu.PlacementTarget = more; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; e.Handled = true; };
         thumbBox.Children.Add(star); thumbBox.Children.Add(more);
         thumbBox.Clip = new RectangleGeometry(new Rect(0, 0, 204, 140), 8, 8);
@@ -200,12 +201,12 @@ public sealed class LibraryView : DockPanel
         // five main actions as icons, spread evenly under the card
         var list = new List<(string Glyph, string Tip, Action Act)>
         {
-            ("\uE8E5", "Mở file", () => Open(item.Path)),
-            ("\uE838", "Hiện trong thư mục", () => Process.Start("explorer.exe", $"/select,\"{item.Path}\"")),
+            ("\uE8E5", Loc.T("Mở file"), () => Open(item.Path)),
+            ("\uE838", Loc.T("Hiện trong thư mục"), () => Process.Start("explorer.exe", $"/select,\"{item.Path}\"")),
             ("\uE8C8", "Copy", () => CopyItem(item)),
         };
-        if (item.Kind == MediaKind.Image && _edit is not null) list.Add(("\uE70F", "Chỉnh sửa", () => _edit(item.Path)));
-        list.Add(("\uE74D", "Xóa (vào thùng rác)", () => Delete(item)));
+        if (item.Kind == MediaKind.Image && _edit is not null) list.Add(("\uE70F", Loc.T("Chỉnh sửa"), () => _edit(item.Path)));
+        list.Add(("\uE74D", Loc.T("Xóa (vào thùng rác)"), () => Delete(item)));
         var actions = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = list.Count, Margin = new Thickness(0, 8, 0, 0) };
         foreach (var (glyph, tip, act) in list)
         {
@@ -263,7 +264,7 @@ public sealed class LibraryView : DockPanel
     void EditTags(MediaItem item)
     {
         var current = string.Join(", ", _meta.Get(item.Path).Tags);
-        var text = PromptWindow.Ask(Window.GetWindow(this), "Gắn thẻ", "Các thẻ cách nhau bằng dấu phẩy, ví dụ: lỗi, thiết kế, khách hàng", current);
+        var text = PromptWindow.Ask(Window.GetWindow(this), Loc.T("Gắn thẻ"), Loc.T("Các thẻ cách nhau bằng dấu phẩy, ví dụ: lỗi, thiết kế, khách hàng"), current);
         if (text is null) return;
         _meta.SetTags(item.Path, LibraryMetaStore.ParseTags(text));
         Repaint();
