@@ -51,4 +51,6 @@ public class AppSettings
     public bool BrowserBridgeEnabled { get; set; } = true;
     public string BrowserToken { get; set; } = "";
     public bool StartWithWindows { get; set; } = false;
+    /// <summary>UI language: "auto" (Vietnamese when Windows is Vietnamese, else English), "vi" or "en". Missing in older files = "auto".</summary>
+    public string Language { get; set; } = "auto";
 }

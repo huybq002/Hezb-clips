@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using HezbClips.Core.Localization;
+using HezbClips.Core.Settings;
 
 namespace HezbClips.App;
 
@@ -30,6 +32,9 @@ public partial class App : Application
             catch (Exception) { }
             Shutdown(); return;
         }
+
+        // language first: static UI tables and window field initialisers read it the moment their types are touched
+        Loc.SetLanguage(Loc.Resolve(new SettingsStore(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HezbClips", "settings.json")).Load().Language));
 
         // One UI font with full Vietnamese coverage, crisp (pixel-snapped) text everywhere, including tooltips and menus.
         var font = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI");
