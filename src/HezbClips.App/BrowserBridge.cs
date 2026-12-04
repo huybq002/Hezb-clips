@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using HezbClips.Core.Tools;
 using HezbClips.Core.Imaging;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App;
 
@@ -19,7 +20,7 @@ public sealed class BrowserBridge : IDisposable
     HttpListener? _listener;
 
     public bool Running => _listener?.IsListening == true;
-    public string Status { get; private set; } = "Đang tắt";
+    public string Status { get; private set; } = Loc.T("Đang tắt");
 
     /// <param name="onPage">Called (on a worker thread) with a finished page image and its title. The callee disposes the image.</param>
     public BrowserBridge(Func<string> token, Action<Raster, string> onPage) { _token = token; _onPage = onPage; }
@@ -32,13 +33,13 @@ public sealed class BrowserBridge : IDisposable
             _listener = new HttpListener();
             _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
             _listener.Start();
-            Status = $"Đang lắng nghe tại 127.0.0.1:{Port}";
+            Status = Loc.T("Đang lắng nghe tại 127.0.0.1:{0}", Port);
             _ = Task.Run(Loop);
             return true;
         }
         catch (Exception ex)
         {
-            Status = "Không mở được cổng " + Port + ": " + ex.Message;
+            Status = Loc.T("Không mở được cổng ") + Port + ": " + ex.Message;
             try { _listener?.Close(); } catch (Exception) { }
             _listener = null;
             return false;
@@ -48,7 +49,7 @@ public sealed class BrowserBridge : IDisposable
     public void Stop()
     {
         try { _listener?.Stop(); _listener?.Close(); } catch (Exception) { }
-        _listener = null; Status = "Đang tắt";
+        _listener = null; Status = Loc.T("Đang tắt");
     }
 
     async Task Loop()

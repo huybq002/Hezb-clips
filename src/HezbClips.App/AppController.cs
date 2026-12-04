@@ -18,6 +18,7 @@ using HezbClips.Core.Imaging;
 using HezbClips.Core.Settings;
 using HezbClips.Core.Video;
 using Microsoft.Win32;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App;
 
@@ -63,10 +64,10 @@ public sealed class AppController : IDisposable
         ApplyBridge();
         _tray = new TrayHost(new (string, Action)[]
         {
-            ("Chụp vùng", () => _ = RegionShotAsync()), ("Chụp toàn màn hình", () => _ = FullShotAsync()),
-            ("Chụp cửa sổ đang focus", () => _ = WindowShotAsync()), ("Chụp trễ", () => _ = DelayShotAsync()),
-            ("Chụp vùng và ghim", () => _ = PinRegionShotAsync()),
-            ("Chụp cuộn trang", () => _ = ScrollShotAsync()), ("Quay GIF", () => _ = ToggleRecordAsync(gif: true)),
+            (Loc.T("Chụp vùng"), () => _ = RegionShotAsync()), (Loc.T("Chụp toàn màn hình"), () => _ = FullShotAsync()),
+            (Loc.T("Chụp cửa sổ đang focus"), () => _ = WindowShotAsync()), (Loc.T("Chụp trễ"), () => _ = DelayShotAsync()),
+            (Loc.T("Chụp vùng và ghim"), () => _ = PinRegionShotAsync()),
+            (Loc.T("Chụp cuộn trang"), () => _ = ScrollShotAsync()), (Loc.T("Quay GIF"), () => _ = ToggleRecordAsync(gif: true)),
         }, () => _ = ToggleRecordAsync(), OpenSettings, () => _app.Shutdown(), OpenLibrary);
         _hk = new Win32Hotkeys();
         _hotkeys = new HotkeyService(_hk);
@@ -75,11 +76,11 @@ public sealed class AppController : IDisposable
         _esrgan = ToolLocator.FindRealEsrgan();
         _ffmpeg = ToolLocator.FindFfmpeg();
         if (_ffmpeg is null)
-            _tray.Balloon("Hezb Clips", "Không tìm thấy ffmpeg. Quay video và upscale video bị tắt. Hãy đặt ffmpeg.exe vào thư mục 'tools' cạnh ứng dụng.");
+            _tray.Balloon("Hezb Clips", Loc.T("Không tìm thấy ffmpeg. Quay video và upscale video bị tắt. Hãy đặt ffmpeg.exe vào thư mục 'tools' cạnh ứng dụng."));
         else
             DetectHardware(force: false);
         if (_failures.Count > 0)
-            _tray.Balloon("Phím tắt bị chiếm", string.Join(", ", _failures.Select(f => f.Combo)) + ". Bấm để đổi trong Cài đặt.", OpenSettings);
+            _tray.Balloon(Loc.T("Phím tắt bị chiếm"), string.Join(", ", _failures.Select(f => f.Combo)) + Loc.T(". Bấm để đổi trong Cài đặt."), OpenSettings);
         CleanupLibrary();
         AutoCheckUpdate();
         if (showMain) OpenLibrary();
@@ -93,7 +94,7 @@ public sealed class AppController : IDisposable
     public void EditFromOtherInstance(string imagePath) { if (File.Exists(imagePath)) OpenEditor(imagePath); else OpenLibrary(); }
 
     /// <summary>Last-resort handler for exceptions nobody caught (logged, shown, app keeps running).</summary>
-    public void ReportUnhandled(Exception ex) => Report("Lỗi không mong muốn", ex);
+    public void ReportUnhandled(Exception ex) => Report(Loc.T("Lỗi không mong muốn"), ex);
 
     void Report(string title, Exception ex)
     {
@@ -153,7 +154,7 @@ public sealed class AppController : IDisposable
                 _hwStore.Save(profile);
                 _app.Dispatcher.Invoke(() => InitVideo(profile, enc));
             }
-            catch (Exception ex) { _app.Dispatcher.Invoke(() => Report("Dò cấu hình lỗi", ex)); }
+            catch (Exception ex) { _app.Dispatcher.Invoke(() => Report(Loc.T("Dò cấu hình lỗi"), ex)); }
         });
     }
 
@@ -167,18 +168,18 @@ public sealed class AppController : IDisposable
         {
             _tray?.SetTooltip("Hezb Clips");
             if (path.StartsWith(_s.OutputDir, StringComparison.OrdinalIgnoreCase))
-                _tray?.Balloon("Upscale xong", Path.GetFileName(path), () => Process.Start("explorer.exe", $"/select,\"{path}\""));
+                _tray?.Balloon(Loc.T("Upscale xong"), Path.GetFileName(path), () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         });
         _queue.Failed += (_, ex) => _app.Dispatcher.Invoke(() =>
         {
             _tray?.SetTooltip("Hezb Clips");
-            Report("Upscale lỗi", ex);
+            Report(Loc.T("Upscale lỗi"), ex);
         });
         _recorder = new VideoRecorder(new WgcFrameSource(), new AudioRecorder(new NAudioInputFactory()),
             () => new FfmpegProcess(_ffmpeg!), _queue, enc, _s);
         _recorder.Finalized += path => _app.Dispatcher.Invoke(() => ShowPopup(path, true, null));
         _recorder.FinalizeFailed += (ex, dir) => _app.Dispatcher.Invoke(() =>
-            _tray?.Balloon("Ghép video lỗi", $"{ex.Message} (file tạm: {dir})"));
+            _tray?.Balloon(Loc.T("Ghép video lỗi"), Loc.T("{0} (file tạm: {1})", ex.Message, dir)));
     }
 
     // ---- screenshots ----
@@ -228,7 +229,7 @@ public sealed class AppController : IDisposable
             }
             AfterImage(path, mode, region);
         }
-        catch (Exception ex) { Report("Lỗi chụp ảnh", ex); }
+        catch (Exception ex) { Report(Loc.T("Lỗi chụp ảnh"), ex); }
         finally
         {
             if (shots is not null) foreach (var i in shots.Values) i.Dispose();
@@ -248,7 +249,7 @@ public sealed class AppController : IDisposable
     Task WindowShotAsync() => ShotAsync(() =>
     {
         var r = WindowFinder.Foreground(OwnHandles());
-        if (r is null) Toast.Show("Không xác định được cửa sổ đang làm việc");
+        if (r is null) Toast.Show(Loc.T("Không xác định được cửa sổ đang làm việc"));
         return Task.FromResult(r);
     }, ShotMode.Normal);
 
@@ -281,7 +282,7 @@ public sealed class AppController : IDisposable
             var path = await Task.Run(() => Shots().TakeRegionAsync(r.Value));
             AfterImage(path, mode, r.Value);
         }
-        catch (Exception ex) { Report("Lỗi chụp ảnh", ex); }
+        catch (Exception ex) { Report(Loc.T("Lỗi chụp ảnh"), ex); }
         finally { _busy = false; RestoreMain(); }
     }
 
@@ -333,12 +334,12 @@ public sealed class AppController : IDisposable
     void AfterImage(string path, ShotMode mode, System.Drawing.Rectangle region)
     {
         if (mode == ShotMode.CopyOnly || _s.AutoCopyAfterCapture)
-            if (CopyImage(path)) Toast.Show("Đã copy ảnh vào clipboard");
+            if (CopyImage(path)) Toast.Show(Loc.T("Đã copy ảnh vào clipboard"));
         if (mode == ShotMode.CopyOnly) return;
         if (mode == ShotMode.Pin)
         {
             try { PinWindow.FromFile(path, new System.Drawing.Point(region.X - 8, region.Y - 8)).Show(); }
-            catch (Exception ex) { Report("Không ghim được ảnh", ex); }
+            catch (Exception ex) { Report(Loc.T("Không ghim được ảnh"), ex); }
             return;
         }
         if (_s.OpenEditorAfterCapture) OpenEditor(path); else ShowPopup(path, false, null);
@@ -380,7 +381,7 @@ public sealed class AppController : IDisposable
         if (_busy) return;
         if (_recorder is null)
         {
-            _tray?.Balloon("Hezb Clips", _ffmpeg is null ? "Chưa có ffmpeg nên chưa quay được." : "Đang dò cấu hình máy, thử lại sau vài giây.");
+            _tray?.Balloon("Hezb Clips", _ffmpeg is null ? Loc.T("Chưa có ffmpeg nên chưa quay được.") : Loc.T("Đang dò cấu hình máy, thử lại sau vài giây."));
             return;
         }
         _busy = true;
@@ -445,7 +446,7 @@ public sealed class AppController : IDisposable
                 var cts = _countCts = new CancellationTokenSource();
                 var begun = false;
                 // the recorder needs ~0.4 s to get going: start it just before "0" so the first frame is there when the countdown ends
-                var finished = await Countdown.RunAsync(seconds, "Chuẩn bị để quay…", cts.Token, leadMs: 400, onLead: () => { begun = true; BeginRecording(region, c, req); });
+                var finished = await Countdown.RunAsync(seconds, Loc.T("Chuẩn bị để quay…"), cts.Token, leadMs: 400, onLead: () => { begun = true; BeginRecording(region, c, req); });
                 if (_countCts == cts) _countCts = null;
                 if (!finished && !begun) _recorder.DiscardAudio();
                 return;
@@ -454,7 +455,7 @@ public sealed class AppController : IDisposable
         }
         catch (Exception ex)
         {
-            Report("Không bắt đầu quay được", ex);
+            Report(Loc.T("Không bắt đầu quay được"), ex);
             _recorder?.DiscardAudio(); _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
         }
     }
@@ -482,7 +483,7 @@ public sealed class AppController : IDisposable
         }
         catch (Exception ex)
         {
-            Report("Không bắt đầu quay được", ex);
+            Report(Loc.T("Không bắt đầu quay được"), ex);
             _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
         }
     }
@@ -536,17 +537,17 @@ public sealed class AppController : IDisposable
             if (wasGif)
             {
                 var gifPath = await Task.Run(() => ConvertToGif(r.FinalPath));
-                if (gifPath is not null) ShowPopup(gifPath, false, $"GIF {_s.GifFps} fps, tối đa 60 giây.");
-                else _tray?.Balloon("Hezb Clips", "Không tạo được GIF. Video gốc vẫn được giữ: " + Path.GetFileName(r.FinalPath));
+                if (gifPath is not null) ShowPopup(gifPath, false, Loc.T("GIF {0} fps, tối đa 60 giây.", _s.GifFps));
+                else _tray?.Balloon("Hezb Clips", Loc.T("Không tạo được GIF. Video gốc vẫn được giữ: ") + Path.GetFileName(r.FinalPath));
                 return;
             }
             var notes = new List<string>(r.Warnings);
             if (r.PendingUpscaleJob is not null && File.Exists(r.FinalPath))
-                notes.Add($"Đang upscale lên {(int)_quality}p ở nền; file mới sẽ có tên *_{(int)_quality}p.mp4.");
+                notes.Add(Loc.T("Đang upscale lên {0}p ở nền; file mới sẽ có tên *_{0}p.mp4.", (int)_quality));
             if (File.Exists(r.FinalPath)) ShowPopup(r.FinalPath, true, notes.Count > 0 ? string.Join(" ", notes) : null);
-            else _tray?.Balloon("Hezb Clips", "Đang ghép video (upscale phần cuối ở nền). Sẽ báo khi xong.");
+            else _tray?.Balloon("Hezb Clips", Loc.T("Đang ghép video (upscale phần cuối ở nền). Sẽ báo khi xong."));
         }
-        catch (Exception ex) { Report("Lỗi khi dừng quay", ex); }
+        catch (Exception ex) { Report(Loc.T("Lỗi khi dừng quay"), ex); }
         finally { _busy = false; RestoreMain(); }
     }
 
@@ -561,7 +562,7 @@ public sealed class AppController : IDisposable
             _effects = new RecordingEffects(region, c.Clicks, c.Keys, c.Webcam, c.Cam, msg => Toast.Show(msg));
             _effects.Start();
         }
-        catch (Exception ex) { Report("Không bật được hiệu ứng khi quay", ex); }
+        catch (Exception ex) { Report(Loc.T("Không bật được hiệu ứng khi quay"), ex); }
     }
 
     void StopEffects() { _effects?.Dispose(); _effects = null; }
@@ -587,7 +588,7 @@ public sealed class AppController : IDisposable
             File.Delete(mp4);
             return gif;
         }
-        catch (Exception ex) { _app.Dispatcher.Invoke(() => Report("Tạo GIF lỗi", ex)); return null; }
+        catch (Exception ex) { _app.Dispatcher.Invoke(() => Report(Loc.T("Tạo GIF lỗi"), ex)); return null; }
     }
 
     void OpenLibrary() => OpenMain(settings: false);
@@ -610,7 +611,7 @@ public sealed class AppController : IDisposable
                 advanced: (st, onApply) => AdvancedPage.Build(st, onApply, new AdvancedHost(
                     EsrganPath: () => _esrgan, InstallEsrgan: InstallEsrganAsync, CheckUpdate: CheckUpdateAsync,
                     DownloadUpdate: DownloadUpdateAsync, CurrentVersion: CurrentVersion.ToString(3),
-                    BridgeStatus: () => _bridge?.Status ?? "Đang tắt", ExtensionDir: Path.Combine(AppContext.BaseDirectory, "browser-extension"))));
+                    BridgeStatus: () => _bridge?.Status ?? Loc.T("Đang tắt"), ExtensionDir: Path.Combine(AppContext.BaseDirectory, "browser-extension"))));
             _main.Closed += (_, _) => _main = null;
         }
         if (!_main.IsVisible) _main.Show();
@@ -627,7 +628,7 @@ public sealed class AppController : IDisposable
     void ApplyBridge()
     {
         if (_bridge is null) return;
-        if (_s.BrowserBridgeEnabled) { if (!_bridge.Start()) _tray?.Balloon("Chụp cả trang", _bridge.Status); }
+        if (_s.BrowserBridgeEnabled) { if (!_bridge.Start()) _tray?.Balloon(Loc.T("Chụp cả trang"), _bridge.Status); }
         else _bridge.Stop();
     }
 
@@ -643,7 +644,7 @@ public sealed class AppController : IDisposable
                 path = HezbClips.Core.Output.FileNamer.Next(_s.OutputDir, "Page", "png", DateTime.Now, File.Exists);
                 img.SavePng(path);
                 var (w, h) = (img.Width, img.Height);
-                _app.Dispatcher.BeginInvoke(() => Toast.Show($"Đã nhận ảnh cả trang {w} × {h} px" + (title.Length > 0 ? $" — {title}" : "")));
+                _app.Dispatcher.BeginInvoke(() => Toast.Show(Loc.T("Đã nhận ảnh cả trang {0} × {1} px", w, h) + (title.Length > 0 ? $" — {title}" : "")));
             }
             _app.Dispatcher.BeginInvoke(() =>
             {
@@ -651,7 +652,7 @@ public sealed class AppController : IDisposable
                 AfterImage(path, ShotMode.Normal, System.Drawing.Rectangle.Empty);
             });
         }
-        catch (Exception ex) { _app.Dispatcher.BeginInvoke(() => Report("Không lưu được ảnh cả trang", ex)); }
+        catch (Exception ex) { _app.Dispatcher.BeginInvoke(() => Report(Loc.T("Không lưu được ảnh cả trang"), ex)); }
     }
 
     // ---- optional tools and updates ----
@@ -690,7 +691,7 @@ public sealed class AppController : IDisposable
             {
                 var info = await CheckUpdateAsync(_s.UpdateFeedUrl);
                 if (info is not null)
-                    _app.Dispatcher.Invoke(() => _tray?.Balloon("Có bản cập nhật Hezb Clips", $"Phiên bản {info.Version} đã sẵn sàng. Bấm để mở Cài đặt > Nâng cao.", () => { OpenSettings(); _main?.ShowSettings("Nâng cao"); }));
+                    _app.Dispatcher.Invoke(() => _tray?.Balloon(Loc.T("Có bản cập nhật Hezb Clips"), Loc.T("Phiên bản {0} đã sẵn sàng. Bấm để mở Cài đặt > Nâng cao.", info.Version), () => { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }));
             }
             catch (Exception) { /* offline or bad feed: stay quiet at startup */ }
         });
@@ -710,12 +711,12 @@ public sealed class AppController : IDisposable
             var r = await RegionSelector.SelectAsync();
             if (r is null) return;
             _scrolling = true; _scrollCancel = false;
-            Toast.Show("Đang cuộn và chụp… đừng di chuột. Bấm lại phím tắt để dừng.");
+            Toast.Show(Loc.T("Đang cuộn và chụp… đừng di chuột. Bấm lại phím tắt để dừng."));
             await Task.Delay(500);
             var path = await Task.Run(() => CaptureScrolling(r.Value));
             if (path is not null) AfterImage(path, ShotMode.Normal, r.Value);
         }
-        catch (Exception ex) { Report("Lỗi chụp cuộn trang", ex); }
+        catch (Exception ex) { Report(Loc.T("Lỗi chụp cuộn trang"), ex); }
         finally { _scrolling = false; _busy = false; RestoreMain(); }
     }
 
@@ -738,9 +739,9 @@ public sealed class AppController : IDisposable
                 Directory.CreateDirectory(_s.OutputDir);
                 var path = HezbClips.Core.Output.FileNamer.Next(_s.OutputDir, "Scroll", "png", DateTime.Now, File.Exists);
                 result.SavePng(path);
-                _app.Dispatcher.BeginInvoke(() => Toast.Show(reason == "trang không cuộn"
-                    ? "Vùng này không cuộn được. Hãy chọn vùng nội dung của trang (không gồm thanh địa chỉ) rồi thử lại."
-                    : $"Đã chụp {result.Height} px ({reason})"));
+                _app.Dispatcher.BeginInvoke(() => Toast.Show(reason == Loc.T("trang không cuộn")
+                    ? Loc.T("Vùng này không cuộn được. Hãy chọn vùng nội dung của trang (không gồm thanh địa chỉ) rồi thử lại.")
+                    : Loc.T("Đã chụp {0} px ({1})", result.Height, reason)));
                 return path;
             }
         }
@@ -763,16 +764,16 @@ public sealed class AppController : IDisposable
                     try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); n++; }
                     catch (Exception) { /* in use or already gone */ }
                 }
-                if (n > 0) _app.Dispatcher.Invoke(() => _tray?.Balloon("Hezb Clips", $"Đã chuyển {n} file cũ hơn {days} ngày vào thùng rác."));
+                if (n > 0) _app.Dispatcher.Invoke(() => _tray?.Balloon("Hezb Clips", Loc.T("Đã chuyển {0} file cũ hơn {1} ngày vào thùng rác.", n, days)));
             }
-            catch (Exception ex) { _app.Dispatcher.Invoke(() => Report("Dọn thư viện lỗi", ex)); }
+            catch (Exception ex) { _app.Dispatcher.Invoke(() => Report(Loc.T("Dọn thư viện lỗi"), ex)); }
         });
     }
 
     void PinFile(string path)
     {
         try { PinWindow.FromFile(path).Show(); }
-        catch (Exception ex) { Report("Không ghim được ảnh", ex); }
+        catch (Exception ex) { Report(Loc.T("Không ghim được ảnh"), ex); }
     }
 
     void OpenEditor(string imagePath)
@@ -783,7 +784,7 @@ public sealed class AppController : IDisposable
             _editor = w;
             w.Show(); ShowResult(w);
         }
-        catch (Exception ex) { Report("Không mở được trình chỉnh sửa", ex); }
+        catch (Exception ex) { Report(Loc.T("Không mở được trình chỉnh sửa"), ex); }
     }
 
     async Task<string?> TrimVideo(string path, TimeSpan from, TimeSpan to)
@@ -798,19 +799,20 @@ public sealed class AppController : IDisposable
             p.Start(TrimService.BuildArgs(path, output, from, to, _enc));
             return await p.ExitAsync() == 0 ? output : null; // re-encode runs without freezing the UI
         }
-        catch (Exception ex) { Report("Cắt video lỗi", ex); return null; }
+        catch (Exception ex) { Report(Loc.T("Cắt video lỗi"), ex); return null; }
     }
 
     void OnSettingsSaved(AppSettings s)
     {
         try { _store.Save(_s); }
-        catch (Exception ex) { Report("Không lưu được cài đặt", ex); }
+        catch (Exception ex) { Report(Loc.T("Không lưu được cài đặt"), ex); }
+        Loc.SetLanguage(Loc.Resolve(_s.Language)); // windows opened from now on use it
         RegisterHotkeys(withPause: _recording); // saving settings mid-recording must not drop the pause hotkey
         ApplyBridge();
         _main?.SetFolder(_s.OutputDir);
         _main?.UpdateHotkeys(_s);
         if (_failures.Count > 0)
-            _tray?.Balloon("Phím tắt bị chiếm", string.Join(", ", _failures.Select(f => f.Combo)));
+            _tray?.Balloon(Loc.T("Phím tắt bị chiếm"), string.Join(", ", _failures.Select(f => f.Combo)));
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);

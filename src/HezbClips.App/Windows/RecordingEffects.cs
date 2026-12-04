@@ -19,6 +19,7 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
 using Windows.Media.MediaProperties;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -76,7 +77,7 @@ public sealed class RecordingEffects : IDisposable
                 if (t.IsFaulted) Application.Current.Dispatcher.Invoke(() =>
                 {
                     _cam?.Stop(); _cam = null;
-                    _notify("Không mở được webcam: " + t.Exception?.GetBaseException().Message);
+                    _notify(Loc.T("Không mở được webcam: ") + t.Exception?.GetBaseException().Message);
                 });
             });
         }
@@ -267,7 +268,7 @@ public sealed class RecordingEffects : IDisposable
         {
             var groups = await MediaFrameSourceGroup.FindAllAsync();
             var group = groups.FirstOrDefault(g => g.SourceInfos.Any(i => i.SourceKind == MediaFrameSourceKind.Color))
-                ?? throw new InvalidOperationException("không tìm thấy camera");
+                ?? throw new InvalidOperationException(Loc.T("không tìm thấy camera"));
             var capture = new MediaCapture();
             _capture = capture;
             await capture.InitializeAsync(new MediaCaptureInitializationSettings

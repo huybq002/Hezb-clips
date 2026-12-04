@@ -8,6 +8,7 @@ using HezbClips.Core.Imaging;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -103,15 +104,15 @@ static class OcrEngines
             {
                 try { dir = OcrData.UserDir(local); await OcrData.EnsureAsync(Http, dir, progress); }
                 catch (Exception ex) { dir = null; why = ex is System.Net.Http.HttpRequestException or TaskCanceledException
-                    ? "Không tải được dữ liệu OCR tiếng Việt (không có mạng?)" : "Dữ liệu OCR tiếng Việt lỗi: " + ex.Message; }
+                    ? Loc.T("Không tải được dữ liệu OCR tiếng Việt (không có mạng?)") : Loc.T("Dữ liệu OCR tiếng Việt lỗi: ") + ex.Message; }
             }
             if (dir is not null)
             {
                 try { return _tess = await Task.Run(() => new TesseractOcrEngine(dir)); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { why = "Không khởi động được Tesseract: " + ex.Message; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { why = Loc.T("Không khởi động được Tesseract: ") + ex.Message; }
             }
             _win ??= WindowsOcrEngine.TryCreate();
-            if (_win is not null) notice(why + ". Dùng OCR của Windows, chữ có dấu có thể bị sai.");
+            if (_win is not null) notice(why + Loc.T(". Dùng OCR của Windows, chữ có dấu có thể bị sai."));
             return _win;
         }
         finally { Gate.Release(); }

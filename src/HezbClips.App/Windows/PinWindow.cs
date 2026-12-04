@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -19,7 +20,7 @@ public sealed class PinWindow : Window
         _aspect = bmp.PixelWidth / (double)bmp.PixelHeight;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
         AllowsTransparency = true; Background = Brushes.Transparent; WindowStartupLocation = WindowStartupLocation.Manual;
-        ToolTip = "Kéo để di chuyển · lăn chuột để phóng/thu · Alt+lăn đổi độ mờ · nhấp đúp hoặc Esc để đóng";
+        ToolTip = Loc.T("Kéo để di chuyển · lăn chuột để phóng/thu · Alt+lăn đổi độ mờ · nhấp đúp hoặc Esc để đóng");
         RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.HighQuality);
         _img.Source = bmp;
 

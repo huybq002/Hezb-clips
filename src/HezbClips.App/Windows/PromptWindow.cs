@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -16,8 +17,8 @@ public sealed class PromptWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         Background = Ui.Brush("Bg"); Foreground = Ui.Brush("Text"); Icon = Ui.Logo("logo-light.png", 64);
         _box.Text = initial;
-        var ok = new Button { Content = "Lưu", IsDefault = true, Style = Ui.Style("PrimaryButton"), Padding = new Thickness(20, 7, 20, 7), Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Hủy", IsCancel = true, Padding = new Thickness(16, 7, 16, 7) };
+        var ok = new Button { Content = Loc.T("Lưu"), IsDefault = true, Style = Ui.Style("PrimaryButton"), Padding = new Thickness(20, 7, 20, 7), Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = Loc.T("Hủy"), IsCancel = true, Padding = new Thickness(16, 7, 16, 7) };
         ok.Click += (_, _) => { _result = _box.Text; DialogResult = true; };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
         row.Children.Add(ok); row.Children.Add(cancel);

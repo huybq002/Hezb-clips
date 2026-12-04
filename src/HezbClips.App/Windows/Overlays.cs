@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -96,7 +97,7 @@ public static class Countdown
     public static async Task<bool> RunAsync(int seconds, string? message = null, CancellationToken ct = default, int leadMs = 0, Action? onLead = null)
     {
         var num = new TextBlock { FontSize = 64, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Accent"), HorizontalAlignment = HorizontalAlignment.Center };
-        var sub = new TextBlock { Text = message ?? "Chuẩn bị màn hình để chụp…", Foreground = Ui.Brush("TextDim"), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center };
+        var sub = new TextBlock { Text = message ?? Loc.T("Chuẩn bị màn hình để chụp…"), Foreground = Ui.Brush("TextDim"), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center };
         var col = new StackPanel(); col.Children.Add(num); col.Children.Add(sub);
         var w = new Window
         {

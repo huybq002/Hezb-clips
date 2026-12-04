@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Tray;
 
@@ -14,12 +15,12 @@ public sealed class TrayHost : IDisposable
     {
         var menu = new ContextMenuStrip();
         foreach (var (text, click) in items) menu.Items.Add(text, null, (_, _) => click());
-        _record = new ToolStripMenuItem("Quay màn hình", null, (_, _) => toggleRecord());
+        _record = new ToolStripMenuItem(Loc.T("Quay màn hình"), null, (_, _) => toggleRecord());
         menu.Items.Add(_record);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Thư viện", null, (_, _) => library());
-        menu.Items.Add("Cài đặt", null, (_, _) => settings());
-        menu.Items.Add("Thoát", null, (_, _) => exit());
+        menu.Items.Add(Loc.T("Thư viện"), null, (_, _) => library());
+        menu.Items.Add(Loc.T("Cài đặt"), null, (_, _) => settings());
+        menu.Items.Add(Loc.T("Thoát"), null, (_, _) => exit());
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "Hezb Clips", ContextMenuStrip = menu, Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) library(); };
         // a click on an old balloon must not run the newest balloon's action
@@ -38,7 +39,7 @@ public sealed class TrayHost : IDisposable
         return SystemIcons.Application;
     }
 
-    public void SetRecording(bool on) => _record.Text = on ? "Dừng quay" : "Quay màn hình";
+    public void SetRecording(bool on) => _record.Text = on ? Loc.T("Dừng quay") : Loc.T("Quay màn hình");
 
     public void SetTooltip(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;
 
