@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -44,17 +45,17 @@ public sealed partial class ImageEditorWindow
 
     // the same selection box also serves "Copy chữ": the user drags the area whose text should be copied
     bool _ocrPick; Tool _ocrPrevTool = Tool.Select;
-    readonly Button _cropOk = new() { Content = Ui.Content(" Cắt (Enter)"), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0) };
-    readonly Button _ocrOk = new() { Content = Ui.Content(" Copy chữ (Enter)"), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
-    readonly Button _ocrAll = new() { Content = "Cả ảnh (Ctrl+A)", Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
+    readonly Button _cropOk = new() { Content = Ui.Content(Loc.T(" Cắt (Enter)")), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0) };
+    readonly Button _ocrOk = new() { Content = Ui.Content(Loc.T(" Copy chữ (Enter)")), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
+    readonly Button _ocrAll = new() { Content = Loc.T("Cả ảnh (Ctrl+A)"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
 
     UIElement BuildCropBar()
     {
-        var cancel = new Button { Content = Ui.Content(" Hủy (Esc)"), Padding = new Thickness(14, 7, 14, 7) };
+        var cancel = new Button { Content = Ui.Content(Loc.T(" Hủy (Esc)")), Padding = new Thickness(14, 7, 14, 7) };
         _cropOk.Click += (_, _) => ApplyCrop();
         _ocrOk.Click += (_, _) => ApplyCrop();
         _ocrAll.Click += (_, _) => SelectAllForOcr();
-        cancel.Click += (_, _) => { if (_ocrPick) CancelOcrPick(); else { CancelCrop(); Hud("", "Đã hủy vùng cắt", ok: false); } };
+        cancel.Click += (_, _) => { if (_ocrPick) CancelOcrPick(); else { CancelCrop(); Hud("", Loc.T("Đã hủy vùng cắt"), ok: false); } };
         _cropBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _cropSize, _cropOk, _ocrOk, _ocrAll, cancel } };
         return _cropBar;
     }
@@ -74,7 +75,7 @@ public sealed partial class ImageEditorWindow
         _ocrPick = true;
         SelectTool(Tool.Crop);
         SyncCropBar(); DrawCrop();
-        Hud("", "Kéo chọn vùng chữ cần copy · Enter để copy · Ctrl+A chọn cả ảnh · Esc hủy");
+        Hud("", Loc.T("Kéo chọn vùng chữ cần copy · Enter để copy · Ctrl+A chọn cả ảnh · Esc hủy"));
     }
 
     void EndOcrPick()
@@ -85,7 +86,7 @@ public sealed partial class ImageEditorWindow
         SelectTool(_ocrPrevTool);
     }
 
-    void CancelOcrPick() { EndOcrPick(); Hud("", "Đã hủy chọn vùng chữ", ok: false); }
+    void CancelOcrPick() { EndOcrPick(); Hud("", Loc.T("Đã hủy chọn vùng chữ"), ok: false); }
 
     void SelectAllForOcr()
     {
@@ -241,12 +242,12 @@ public sealed partial class ImageEditorWindow
         var y = (int)Math.Clamp(Math.Round(r.Y), 0, _bmp.PixelHeight - 1);
         var w = (int)Math.Min(Math.Round(r.Width), _bmp.PixelWidth - x);
         var h = (int)Math.Min(Math.Round(r.Height), _bmp.PixelHeight - y);
-        if (w < 8 || h < 8) { Hud("", "Vùng cắt quá nhỏ", ok: false); return; }
+        if (w < 8 || h < 8) { Hud("", Loc.T("Vùng cắt quá nhỏ"), ok: false); return; }
         var flat = Render(); // annotations inside the crop are kept
         var old = _bmp; var items = _items.ToList();
         var cropped = new CroppedBitmap(flat, new Int32Rect(x, y, w, h)); cropped.Freeze();
-        Run(new BaseCmd(this, old, cropped, items, "cắt ảnh"));
-        Done(null, "", $"Đã cắt còn {w} × {h} px (Ctrl+Z để hoàn tác)");
+        Run(new BaseCmd(this, old, cropped, items, Loc.T("cắt ảnh")));
+        Done(null, "", Loc.T("Đã cắt còn {0} × {1} px (Ctrl+Z để hoàn tác)", w, h));
     }
 
     // ===================================================================== select / move / delete
@@ -324,7 +325,7 @@ public sealed partial class ImageEditorWindow
         var el = _selected; var idx = _items.IndexOf(el);
         _selected = null;
         Run(new DeleteCmd(this, el, idx));
-        Hud("", "Đã xóa chú thích (Ctrl+Z để lấy lại)");
+        Hud("", Loc.T("Đã xóa chú thích (Ctrl+Z để lấy lại)"));
     }
 
     // ===================================================================== shared overlay refresh
@@ -344,6 +345,6 @@ public sealed partial class ImageEditorWindow
         if (_actions.TryGetValue("undo", out var u)) u.IsEnabled = _undo.Count > 0;
         if (_actions.TryGetValue("redo", out var r)) r.IsEnabled = _redo.Count > 0;
         if (_actions.TryGetValue("clear", out var c)) c.IsEnabled = _items.Count > 0;
-        Title = "Hezb Clips — Chỉnh sửa · " + System.IO.Path.GetFileName(_path) + (Dirty ? "  ●" : "");
+        Title = Loc.T("Hezb Clips — Chỉnh sửa · ") + System.IO.Path.GetFileName(_path) + (Dirty ? "  ●" : "");
     }
 }

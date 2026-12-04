@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -29,14 +30,14 @@ public sealed partial class ImageEditorWindow
 
     sealed class DeleteCmd(ImageEditorWindow w, UIElement el, int index) : IEditCmd
     {
-        public string Name => "xóa chú thích";
+        public string Name => Loc.T("xóa chú thích");
         public void Do() => w.DetachItem(el);
         public void Undo() => w.AttachItem(el, index);
     }
 
     sealed class ClearCmd(ImageEditorWindow w, List<UIElement> items) : IEditCmd
     {
-        public string Name => "xóa hết chú thích";
+        public string Name => Loc.T("xóa hết chú thích");
         public void Do() { foreach (var i in items) w.DetachItem(i); }
         public void Undo() { foreach (var i in items) w.AttachItem(i); }
     }
@@ -51,7 +52,7 @@ public sealed partial class ImageEditorWindow
 
     sealed class MoveCmd(ImageEditorWindow w, UIElement el, Vector delta) : IEditCmd
     {
-        public string Name => "di chuyển";
+        public string Name => Loc.T("di chuyển");
         public void Do() => w.Shift(el, delta);
         public void Undo() => w.Shift(el, -delta);
     }
@@ -82,28 +83,28 @@ public sealed partial class ImageEditorWindow
     void Undo()
     {
         CommitText();
-        if (_undo.Count == 0) { Hud("", "Không còn gì để hoàn tác", ok: false); return; }
+        if (_undo.Count == 0) { Hud("", Loc.T("Không còn gì để hoàn tác"), ok: false); return; }
         var cmd = _undo.Pop(); cmd.Undo(); _redo.Push(cmd);
         RefreshUi();
-        Hud("", "Đã hoàn tác: " + cmd.Name);
+        Hud("", Loc.T("Đã hoàn tác: ") + cmd.Name);
     }
 
     void Redo()
     {
         CommitText();
-        if (_redo.Count == 0) { Hud("", "Không còn gì để làm lại", ok: false); return; }
+        if (_redo.Count == 0) { Hud("", Loc.T("Không còn gì để làm lại"), ok: false); return; }
         var cmd = _redo.Pop(); cmd.Do(); _undo.Push(cmd);
         RefreshUi();
-        Hud("", "Đã làm lại: " + cmd.Name);
+        Hud("", Loc.T("Đã làm lại: ") + cmd.Name);
     }
 
     void ClearAll()
     {
         CommitText();
-        if (_items.Count == 0) { Hud("", "Chưa có chú thích nào để xóa", ok: false); return; }
+        if (_items.Count == 0) { Hud("", Loc.T("Chưa có chú thích nào để xóa"), ok: false); return; }
         var n = _items.Count;
         Run(new ClearCmd(this, _items.ToList()));
-        Hud("", $"Đã xóa {n} chú thích (Ctrl+Z để lấy lại)");
+        Hud("", Loc.T("Đã xóa {0} chú thích (Ctrl+Z để lấy lại)", n));
     }
 
     // ---- low level: what the commands call ----

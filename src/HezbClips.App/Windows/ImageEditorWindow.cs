@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Path = System.Windows.Shapes.Path;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -23,8 +24,8 @@ public sealed partial class ImageEditorWindow : Window
 
     static readonly (string Name, string Hex)[] Palette =
     {
-        ("Đỏ", "#E5484D"), ("Cam", "#F5A524"), ("Vàng", "#FFD60A"), ("Xanh lá", "#2EA043"), ("Cyan", "#22D3EE"),
-        ("Xanh dương", "#4C8DFF"), ("Tím", "#A855F7"), ("Trắng", "#FFFFFF"), ("Đen", "#000000"),
+        (Loc.T("Đỏ"), "#E5484D"), (Loc.T("Cam"), "#F5A524"), (Loc.T("Vàng"), "#FFD60A"), (Loc.T("Xanh lá"), "#2EA043"), ("Cyan", "#22D3EE"),
+        (Loc.T("Xanh dương"), "#4C8DFF"), (Loc.T("Tím"), "#A855F7"), (Loc.T("Trắng"), "#FFFFFF"), (Loc.T("Đen"), "#000000"),
     };
 
     static readonly Color Green = Color.FromRgb(46, 160, 67);
@@ -41,7 +42,7 @@ public sealed partial class ImageEditorWindow : Window
     readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     double? _manualZoom;               // null = fit to window
     readonly TextBlock _status = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock _zoomText = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Nhấp để vừa khung / 100% (Ctrl+0 / Ctrl+1)" };
+    readonly TextBlock _zoomText = new() { Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = Loc.T("Nhấp để vừa khung / 100% (Ctrl+0 / Ctrl+1)") };
     readonly Dictionary<Tool, ToggleButton> _toolButtons = new();
     readonly List<Button> _swatches = new();
     readonly Rectangle _currentColorChip = new() { Width = 22, Height = 22, RadiusX = 11, RadiusY = 11, Stroke = Brushes.White, StrokeThickness = 1.5 };
@@ -74,7 +75,7 @@ public sealed partial class ImageEditorWindow : Window
             if (Enum.TryParse<Tool>(name, out var t) && Enum.TryParse<Key>(letter, out var k)) _keyToTool[k] = t;
         _bmp = LoadBitmap(path);
         _pixelated = Pixelate(_bmp);
-        Title = "Hezb Clips — Chỉnh sửa · " + System.IO.Path.GetFileName(path);
+        Title = Loc.T("Hezb Clips — Chỉnh sửa · ") + System.IO.Path.GetFileName(path);
         Width = 1180; Height = 780; MinWidth = 760; MinHeight = 480;
         Icon = Ui.Logo("logo-light.png", 64); Background = Ui.Brush("Bg"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
@@ -115,7 +116,7 @@ public sealed partial class ImageEditorWindow : Window
         SelectTool(Tool.Rect); SelectColor(Palette[0].Hex);
         PreviewKeyDown += OnKey;
         Closing += OnClosing;
-        Loaded += (_, _) => { ApplyZoom(); Hud("", "Ảnh đã sẵn sàng để chỉnh sửa. Chọn công cụ và kéo trên ảnh."); };
+        Loaded += (_, _) => { ApplyZoom(); Hud("", Loc.T("Ảnh đã sẵn sàng để chỉnh sửa. Chọn công cụ và kéo trên ảnh.")); };
     }
 
     // ---------- toolbar ----------
@@ -146,17 +147,17 @@ public sealed partial class ImageEditorWindow : Window
             b.Click += (_, _) => SelectTool(t);
             _toolButtons[t] = b; wrap.Children.Add(b);
         }
-        ToolBtn(Tool.Select, "", "Chọn");
-        ToolBtn(Tool.Pen, "", "Bút");
-        ToolBtn(Tool.Highlighter, "", "Tô sáng");
-        ToolBtn(Tool.Line, "╱", "Đường thẳng");
-        ToolBtn(Tool.Arrow, "", "Mũi tên");
-        ToolBtn(Tool.Rect, "", "Chữ nhật");
-        ToolBtn(Tool.Ellipse, "", "Elip");
-        ToolBtn(Tool.Text, "", "Chữ");
-        ToolBtn(Tool.Number, "①", "Số");
-        ToolBtn(Tool.Mosaic, "▦", "Làm mờ");
-        ToolBtn(Tool.Crop, "", "Cắt ảnh");
+        ToolBtn(Tool.Select, "", Loc.T("Chọn"));
+        ToolBtn(Tool.Pen, "", Loc.T("Bút"));
+        ToolBtn(Tool.Highlighter, "", Loc.T("Tô sáng"));
+        ToolBtn(Tool.Line, "╱", Loc.T("Đường thẳng"));
+        ToolBtn(Tool.Arrow, "", Loc.T("Mũi tên"));
+        ToolBtn(Tool.Rect, "", Loc.T("Chữ nhật"));
+        ToolBtn(Tool.Ellipse, "", Loc.T("Elip"));
+        ToolBtn(Tool.Text, "", Loc.T("Chữ"));
+        ToolBtn(Tool.Number, "①", Loc.T("Số"));
+        ToolBtn(Tool.Mosaic, "▦", Loc.T("Làm mờ"));
+        ToolBtn(Tool.Crop, "", Loc.T("Cắt ảnh"));
         Sep();
 
         wrap.Children.Add(_currentColorChip);
@@ -173,13 +174,13 @@ public sealed partial class ImageEditorWindow : Window
             sw.Click += (_, _) => SelectColor(hex);
             _swatches.Add(sw); wrap.Children.Add(sw);
         }
-        var custom = new Button { Content = Ui.Glyph(""), ToolTip = "Màu tùy chọn (C)", Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 3, 8, 3) };
+        var custom = new Button { Content = Ui.Glyph(""), ToolTip = Loc.T("Màu tùy chọn (C)"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 3, 8, 3) };
         custom.Click += (_, _) => PickCustomColor();
         wrap.Children.Add(custom);
         Sep();
 
-        wrap.Children.Add(new TextBlock { Text = "Độ dày", Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) });
-        _size.Margin = new Thickness(0, 0, 0, 4); _size.ToolTip = "[  ]  giảm / tăng";
+        wrap.Children.Add(new TextBlock { Text = Loc.T("Độ dày"), Foreground = Ui.Brush("TextDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) });
+        _size.Margin = new Thickness(0, 0, 0, 4); _size.ToolTip = Loc.T("[  ]  giảm / tăng");
         _size.ValueChanged += (_, _) => UpdateHint();
         wrap.Children.Add(_size);
         Sep();
@@ -190,19 +191,19 @@ public sealed partial class ImageEditorWindow : Window
             if (primary) b.Style = Ui.Style("PrimaryButton");
             b.Click += (_, _) => a(b); wrap.Children.Add(b); _actions[key] = b; return b;
         }
-        Act("undo", "", "Hoàn tác (Ctrl+Z)", _ => Undo());
-        Act("redo", "", "Làm lại (Ctrl+Y)", _ => Redo());
-        Act("clear", " Xóa hết", "Xóa mọi chú thích (Ctrl+Shift+Z). Vẫn hoàn tác được.", _ => ClearAll());
-        Act("left", " Trái", "Xoay trái (Ctrl+L)", b => Rotate(false, b));
-        Act("right", " Phải", "Xoay phải (Ctrl+R)", b => Rotate(true, b));
-        Act("orig", " Gốc", "Khôi phục ảnh gốc (bỏ cắt, xoay, chú thích). Vẫn hoàn tác được.", b => RestoreOriginal(b));
+        Act("undo", "", Loc.T("Hoàn tác (Ctrl+Z)"), _ => Undo());
+        Act("redo", "", Loc.T("Làm lại (Ctrl+Y)"), _ => Redo());
+        Act("clear", Loc.T(" Xóa hết"), Loc.T("Xóa mọi chú thích (Ctrl+Shift+Z). Vẫn hoàn tác được."), _ => ClearAll());
+        Act("left", Loc.T(" Trái"), Loc.T("Xoay trái (Ctrl+L)"), b => Rotate(false, b));
+        Act("right", Loc.T(" Phải"), Loc.T("Xoay phải (Ctrl+R)"), b => Rotate(true, b));
+        Act("orig", Loc.T(" Gốc"), Loc.T("Khôi phục ảnh gốc (bỏ cắt, xoay, chú thích). Vẫn hoàn tác được."), b => RestoreOriginal(b));
         Sep();
-        Act("ocr", " Copy chữ", "Nhận dạng chữ trong ảnh (OCR) và copy vào clipboard", b => StartOcrPick());
-        Act("redact", " Che nhạy cảm", "Tự tìm email, số điện thoại, số thẻ trong ảnh và làm mờ", b => _ = RedactAsync(b));
-        Act("pin", " Ghim", "Ghim ảnh này lên màn hình", b => PinImage(b));
+        Act("ocr", Loc.T(" Copy chữ"), Loc.T("Nhận dạng chữ trong ảnh (OCR) và copy vào clipboard"), b => StartOcrPick());
+        Act("redact", Loc.T(" Che nhạy cảm"), Loc.T("Tự tìm email, số điện thoại, số thẻ trong ảnh và làm mờ"), b => _ = RedactAsync(b));
+        Act("pin", " Ghim", Loc.T("Ghim ảnh này lên màn hình"), b => PinImage(b));
         Sep();
-        Act("copy", " Copy", "Copy ảnh (Ctrl+C)", b => CopyToClipboard(b));
-        Act("save", " Lưu", "Lưu thành file mới (Ctrl+S)", b => Save(b), primary: true);
+        Act("copy", " Copy", Loc.T("Copy ảnh (Ctrl+C)"), b => CopyToClipboard(b));
+        Act("save", Loc.T(" Lưu"), Loc.T("Lưu thành file mới (Ctrl+S)"), b => Save(b), primary: true);
         return new Border { Child = wrap, BorderBrush = Ui.Brush("Border"), BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
@@ -263,20 +264,20 @@ public sealed partial class ImageEditorWindow : Window
     {
         var hint = _tool switch
         {
-            Tool.Select => "Nhấp một chú thích để chọn, kéo để di chuyển · Delete xóa · mũi tên nhích 1 px (Shift: 10 px)",
-            Tool.Text => "Kéo một khung để đặt chữ (cỡ chữ theo chiều cao khung) · Enter xong · Shift+Enter xuống dòng",
-            Tool.Crop => "Kéo vùng cần giữ · kéo tay nắm để chỉnh · Enter để cắt · Esc để hủy",
-            Tool.Number => "Nhấp để đặt số thứ tự",
-            Tool.Mosaic => "Kéo vùng cần làm mờ",
-            _ => "Kéo trên ảnh để vẽ · giữ Shift: thẳng/vuông/tròn",
+            Tool.Select => Loc.T("Nhấp một chú thích để chọn, kéo để di chuyển · Delete xóa · mũi tên nhích 1 px (Shift: 10 px)"),
+            Tool.Text => Loc.T("Kéo một khung để đặt chữ (cỡ chữ theo chiều cao khung) · Enter xong · Shift+Enter xuống dòng"),
+            Tool.Crop => Loc.T("Kéo vùng cần giữ · kéo tay nắm để chỉnh · Enter để cắt · Esc để hủy"),
+            Tool.Number => Loc.T("Nhấp để đặt số thứ tự"),
+            Tool.Mosaic => Loc.T("Kéo vùng cần làm mờ"),
+            _ => Loc.T("Kéo trên ảnh để vẽ · giữ Shift: thẳng/vuông/tròn"),
         };
-        _status.Text = $"{ToolName(_tool)} · độ dày {(int)_size.Value}   |   {hint}   |   Ctrl+Z hoàn tác · Ctrl+S lưu · Ctrl+C copy · Ctrl+lăn chuột: thu phóng";
+        _status.Text = Loc.T("{0} · độ dày {1}   |   {2}   |   Ctrl+Z hoàn tác · Ctrl+S lưu · Ctrl+C copy · Ctrl+lăn chuột: thu phóng", ToolName(_tool), (int)_size.Value, hint);
     }
 
     static string ToolName(Tool t) => t switch
     {
-        Tool.Select => "Chọn", Tool.Pen => "Bút", Tool.Highlighter => "Tô sáng", Tool.Line => "Đường thẳng", Tool.Arrow => "Mũi tên", Tool.Rect => "Chữ nhật",
-        Tool.Ellipse => "Elip", Tool.Text => "Chữ", Tool.Number => "Số", Tool.Mosaic => "Làm mờ", _ => "Cắt ảnh",
+        Tool.Select => Loc.T("Chọn"), Tool.Pen => Loc.T("Bút"), Tool.Highlighter => Loc.T("Tô sáng"), Tool.Line => Loc.T("Đường thẳng"), Tool.Arrow => Loc.T("Mũi tên"), Tool.Rect => Loc.T("Chữ nhật"),
+        Tool.Ellipse => Loc.T("Elip"), Tool.Text => Loc.T("Chữ"), Tool.Number => Loc.T("Số"), Tool.Mosaic => Loc.T("Làm mờ"), _ => Loc.T("Cắt ảnh"),
     };
 
     void SelectTool(Tool t)
@@ -328,7 +329,7 @@ public sealed partial class ImageEditorWindow : Window
     {
         var z = _manualZoom ?? FitScale();
         _scale.ScaleX = _scale.ScaleY = z;
-        _zoomText.Text = _manualZoom is null ? $"Vừa khung · {z:P0}" : $"{z:P0}";
+        _zoomText.Text = _manualZoom is null ? Loc.T("Vừa khung · {0:P0}", z) : $"{z:P0}";
         RefreshUi();
     }
 
@@ -405,7 +406,7 @@ public sealed partial class ImageEditorWindow : Window
                 Run(new MoveCmd(this, _selected, d)); e.Handled = true; break;
             case Key.Escape:
                 if (_ocrPick) CancelOcrPick();
-                else if (_crop is not null) { CancelCrop(); Hud("", "Đã hủy vùng cắt", ok: false); }
+                else if (_crop is not null) { CancelCrop(); Hud("", Loc.T("Đã hủy vùng cắt"), ok: false); }
                 else if (_selected is not null) { _selected = null; RefreshUi(); }
                 else Close();
                 e.Handled = true; break;
@@ -416,7 +417,7 @@ public sealed partial class ImageEditorWindow : Window
     {
         CommitText();
         if (!Dirty) return;
-        var r = MessageBox.Show(this, "Lưu thay đổi trước khi đóng?", "Hezb Clips", MessageBoxButton.YesNoCancel);
+        var r = MessageBox.Show(this, Loc.T("Lưu thay đổi trước khi đóng?"), "Hezb Clips", MessageBoxButton.YesNoCancel);
         if (r == MessageBoxResult.Cancel) e.Cancel = true;
         else if (r == MessageBoxResult.Yes && Save(null) is null) e.Cancel = true;
     }
@@ -529,9 +530,9 @@ public sealed partial class ImageEditorWindow : Window
 
     static string ItemName(UIElement d) => d switch
     {
-        Rectangle { Tag: "mosaic" } => "làm mờ",
-        Rectangle => "chữ nhật", Ellipse => "elip", Line => "đường thẳng", Path => "mũi tên", Polyline p => p.StrokeThickness > 12 ? "tô sáng" : "nét vẽ",
-        TextBlock => "chữ", _ => "chú thích",
+        Rectangle { Tag: "mosaic" } => Loc.T("làm mờ"),
+        Rectangle => Loc.T("chữ nhật"), Ellipse => "elip", Line => Loc.T("đường thẳng"), Path => Loc.T("mũi tên"), Polyline p => p.StrokeThickness > 12 ? Loc.T("tô sáng") : Loc.T("nét vẽ"),
+        TextBlock => Loc.T("chữ"), _ => Loc.T("chú thích"),
     };
 
     /// <summary>"width × height px" next to the area being dragged, so the user sees exactly what is chosen.</summary>
@@ -595,7 +596,7 @@ public sealed partial class ImageEditorWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         });
         Canvas.SetLeft(g, p.X - d / 2); Canvas.SetTop(g, p.Y - d / 2);
-        Run(new AddCmd(this, g, $"số {n}"));
+        Run(new AddCmd(this, g, Loc.T("số {0}", n)));
     }
 
     // ---------- text ----------
@@ -625,7 +626,7 @@ public sealed partial class ImageEditorWindow : Window
         if (string.IsNullOrWhiteSpace(ed.Text)) return;
         var tb = new TextBlock { Text = ed.Text, FontSize = ed.FontSize, FontWeight = FontWeights.Bold, Foreground = ed.Foreground, TextWrapping = TextWrapping.Wrap, Width = ed.Width - 6 };
         Canvas.SetLeft(tb, Canvas.GetLeft(ed) + 3); Canvas.SetTop(tb, Canvas.GetTop(ed) + 1);
-        Run(new AddCmd(this, tb, "chữ"));
+        Run(new AddCmd(this, tb, Loc.T("chữ")));
     }
 
     void CancelText()
@@ -669,12 +670,12 @@ public sealed partial class ImageEditorWindow : Window
             _savedTop = _undo.Count > 0 ? _undo.Peek() : null;
             RefreshUi(); // clears the "unsaved" dot in the title
             var copied = _copyOnSave && TryCopy(flat);
-            Done(b, "Đã lưu", $"Đã lưu {System.IO.Path.GetFileName(outPath)}" + (copied ? " và copy vào clipboard" : ""));
+            Done(b, Loc.T("Đã lưu"), Loc.T("Đã lưu {0}", System.IO.Path.GetFileName(outPath)) + (copied ? Loc.T(" và copy vào clipboard") : ""));
             return outPath;
         }
         catch (Exception ex)
         {
-            Hud("", "Không lưu được: " + ex.Message, ok: false);
+            Hud("", Loc.T("Không lưu được: ") + ex.Message, ok: false);
             return null;
         }
     }
@@ -691,14 +692,14 @@ public sealed partial class ImageEditorWindow : Window
 
     void CopyToClipboard(Button? b)
     {
-        if (TryCopy(Render())) Done(b, "Đã copy", "Đã copy ảnh (kèm chú thích) vào clipboard");
-        else Hud("", "Clipboard đang bận, thử lại", ok: false);
+        if (TryCopy(Render())) Done(b, Loc.T("Đã copy"), Loc.T("Đã copy ảnh (kèm chú thích) vào clipboard"));
+        else Hud("", Loc.T("Clipboard đang bận, thử lại"), ok: false);
     }
 
     void PinImage(Button? b)
     {
         new PinWindow(Render()).Show();
-        Done(b, "Đã ghim", "Đã ghim ảnh lên màn hình (kéo để di chuyển, nhấp đúp để đóng)");
+        Done(b, Loc.T("Đã ghim"), Loc.T("Đã ghim ảnh lên màn hình (kéo để di chuyển, nhấp đúp để đóng)"));
     }
 
     // ---------- crop / rotate / restore ----------
@@ -708,8 +709,8 @@ public sealed partial class ImageEditorWindow : Window
         var flat = Render();
         var old = _bmp; var items = _items.ToList();
         var rotated = new TransformedBitmap(flat, new RotateTransform(right ? 90 : -90)); rotated.Freeze();
-        Run(new BaseCmd(this, old, rotated, items, right ? "xoay phải" : "xoay trái"));
-        Done(b, right ? "Đã xoay" : "Đã xoay", right ? "Đã xoay phải 90° (Ctrl+Z để hoàn tác)" : "Đã xoay trái 90° (Ctrl+Z để hoàn tác)");
+        Run(new BaseCmd(this, old, rotated, items, right ? Loc.T("xoay phải") : Loc.T("xoay trái")));
+        Done(b, right ? Loc.T("Đã xoay") : Loc.T("Đã xoay"), right ? Loc.T("Đã xoay phải 90° (Ctrl+Z để hoàn tác)") : Loc.T("Đã xoay trái 90° (Ctrl+Z để hoàn tác)"));
     }
 
     void RestoreOriginal(Button? b = null)
@@ -718,10 +719,10 @@ public sealed partial class ImageEditorWindow : Window
         {
             CommitText();
             var orig = LoadBitmap(_path);
-            Run(new BaseCmd(this, _bmp, orig, _items.ToList(), "khôi phục ảnh gốc"));
-            Done(b, "Đã khôi phục", "Đã khôi phục ảnh gốc (Ctrl+Z để quay lại bản vừa sửa)");
+            Run(new BaseCmd(this, _bmp, orig, _items.ToList(), Loc.T("khôi phục ảnh gốc")));
+            Done(b, Loc.T("Đã khôi phục"), Loc.T("Đã khôi phục ảnh gốc (Ctrl+Z để quay lại bản vừa sửa)"));
         }
-        catch (Exception ex) { Hud("", "Không đọc lại được ảnh gốc: " + ex.Message, ok: false); }
+        catch (Exception ex) { Hud("", Loc.T("Không đọc lại được ảnh gốc: ") + ex.Message, ok: false); }
     }
 
     // ---------- loading ----------

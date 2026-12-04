@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using HezbClips.Core.Imaging;
+using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
@@ -32,10 +33,10 @@ public sealed partial class ImageEditorWindow
     {
         try
         {
-            var progress = new Progress<double>(v => { if (v - _ocrShown >= 0.1 || v >= 1) { _ocrShown = v; Hud("", $"Đang tải dữ liệu OCR tiếng Việt… {(int)(v * 100)}%"); } });
+            var progress = new Progress<double>(v => { if (v - _ocrShown >= 0.1 || v >= 1) { _ocrShown = v; Hud("", Loc.T("Đang tải dữ liệu OCR tiếng Việt… {0}%", (int)(v * 100))); } });
             _ocrShown = -1;
             var engine = await OcrEngines.GetAsync(progress, msg => Hud("", msg, ok: false));
-            if (engine is null) { Hud("", "Windows chưa có gói nhận dạng chữ. Thêm ngôn ngữ trong Cài đặt Windows > Thời gian & ngôn ngữ.", ok: false); return null; }
+            if (engine is null) { Hud("", Loc.T("Windows chưa có gói nhận dạng chữ. Thêm ngôn ngữ trong Cài đặt Windows > Thời gian & ngôn ngữ."), ok: false); return null; }
 
             BitmapSource src = _bmp;
             var offset = new Point(0, 0);
@@ -65,7 +66,7 @@ public sealed partial class ImageEditorWindow
             }
             return (best ?? Array.Empty<OcrLineInfo>(), bestScale, offset);
         }
-        catch (Exception ex) { Hud("", "Nhận dạng chữ lỗi: " + ex.Message, ok: false); return null; }
+        catch (Exception ex) { Hud("", Loc.T("Nhận dạng chữ lỗi: ") + ex.Message, ok: false); return null; }
     }
 
     double _ocrShown;
@@ -85,20 +86,20 @@ public sealed partial class ImageEditorWindow
     /// <summary>Copy the text of <paramref name="region"/> (picture pixels; null = whole picture) to the clipboard.</summary>
     async Task CopyTextAsync(Button? b, Rect? region)
     {
-        Hud("", region is null ? "Đang nhận dạng chữ cả ảnh…" : "Đang nhận dạng chữ trong vùng đã chọn…");
+        Hud("", region is null ? Loc.T("Đang nhận dạng chữ cả ảnh…") : Loc.T("Đang nhận dạng chữ trong vùng đã chọn…"));
         if (await RunOcrAsync(region) is not { } r) return;
         // only letters/digits and normal punctuation: border marks, icons and stray symbols are dropped
         var text = OcrTextCleaner.Clean(r.Lines.Select(l => l.Words.Select(w => w.Text)), Environment.NewLine);
-        if (string.IsNullOrWhiteSpace(text)) { Hud("", region is null ? "Không tìm thấy chữ trong ảnh" : "Không tìm thấy chữ trong vùng đã chọn", ok: false); return; }
+        if (string.IsNullOrWhiteSpace(text)) { Hud("", region is null ? Loc.T("Không tìm thấy chữ trong ảnh") : Loc.T("Không tìm thấy chữ trong vùng đã chọn"), ok: false); return; }
         var lines = text.Split('\n').Length;
-        var where = region is null ? "cả ảnh" : "vùng chọn";
-        try { Clipboard.SetText(text); Done(b, "Đã copy chữ", $"Đã copy {text.Length} ký tự ({lines} dòng, {where}) vào clipboard"); }
-        catch (Exception) { Hud("", "Clipboard đang bận, thử lại", ok: false); }
+        var where = region is null ? Loc.T("cả ảnh") : Loc.T("vùng chọn");
+        try { Clipboard.SetText(text); Done(b, Loc.T("Đã copy chữ"), Loc.T("Đã copy {0} ký tự ({1} dòng, {2}) vào clipboard", text.Length, lines, where)); }
+        catch (Exception) { Hud("", Loc.T("Clipboard đang bận, thử lại"), ok: false); }
     }
 
     async Task RedactAsync(Button? b)
     {
-        Hud("", "Đang tìm thông tin nhạy cảm…");
+        Hud("", Loc.T("Đang tìm thông tin nhạy cảm…"));
         if (await RunOcrAsync() is not { } r) return;
         var rects = new List<Rect>();
         foreach (var line in r.Lines)
@@ -122,7 +123,7 @@ public sealed partial class ImageEditorWindow
                 rects.Add(new Rect(bb.X / r.Scale + r.Offset.X, bb.Y / r.Scale + r.Offset.Y, bb.Width / r.Scale, bb.Height / r.Scale));
             }
         }
-        if (rects.Count == 0) { Hud("", "Không thấy email, số điện thoại hay số thẻ trong ảnh", ok: false); return; }
+        if (rects.Count == 0) { Hud("", Loc.T("Không thấy email, số điện thoại hay số thẻ trong ảnh"), ok: false); return; }
 
         // all masks of one pass undo together
         var cmds = new List<IEditCmd>();
@@ -133,9 +134,9 @@ public sealed partial class ImageEditorWindow
             var m = new Rectangle { Width = box.Width, Height = box.Height, Stroke = Brushes.Transparent, Fill = MosaicBrush(box), Tag = "mosaic" };
             RenderOptions.SetBitmapScalingMode(m, BitmapScalingMode.NearestNeighbor);
             Canvas.SetLeft(m, box.X); Canvas.SetTop(m, box.Y);
-            cmds.Add(new AddCmd(this, m, "làm mờ"));
+            cmds.Add(new AddCmd(this, m, Loc.T("làm mờ")));
         }
-        Run(new GroupCmd("che thông tin nhạy cảm", cmds));
-        Done(b, $"Đã che {rects.Count}", $"Đã che {rects.Count} vùng nhạy cảm (Ctrl+Z hoàn tác tất cả)");
+        Run(new GroupCmd(Loc.T("che thông tin nhạy cảm"), cmds));
+        Done(b, Loc.T("Đã che {0}", rects.Count), Loc.T("Đã che {0} vùng nhạy cảm (Ctrl+Z hoàn tác tất cả)", rects.Count));
     }
 }
