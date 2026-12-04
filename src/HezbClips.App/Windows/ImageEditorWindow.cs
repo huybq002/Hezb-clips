@@ -200,7 +200,7 @@ public sealed partial class ImageEditorWindow : Window
         Sep();
         Act("ocr", Loc.T(" Copy chữ"), Loc.T("Nhận dạng chữ trong ảnh (OCR) và copy vào clipboard"), b => StartOcrPick());
         Act("redact", Loc.T(" Che nhạy cảm"), Loc.T("Tự tìm email, số điện thoại, số thẻ trong ảnh và làm mờ"), b => _ = RedactAsync(b));
-        Act("pin", " Ghim", Loc.T("Ghim ảnh này lên màn hình"), b => PinImage(b));
+        Act("pin", Loc.T(" Ghim"), Loc.T("Ghim ảnh này lên màn hình"), b => PinImage(b));
         Sep();
         Act("copy", " Copy", Loc.T("Copy ảnh (Ctrl+C)"), b => CopyToClipboard(b));
         Act("save", Loc.T(" Lưu"), Loc.T("Lưu thành file mới (Ctrl+S)"), b => Save(b), primary: true);
