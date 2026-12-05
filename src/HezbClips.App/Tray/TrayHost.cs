@@ -82,6 +82,19 @@ public sealed class TrayHost : IDisposable
 
     public void SetRecording(bool on) => _record.Text = on ? Loc.T("Dừng quay") : Loc.T("Quay màn hình");
 
+#if DEBUG
+    /// <summary>Test aid: write the three icons as PNG (enlarged) so the dots can be looked at.</summary>
+    public void DebugDumpIcons(string dir)
+    {
+        foreach (var (name, ic) in new[] { ("normal", _normal), ("recording", _recIcon), ("paused", _pausedIcon) })
+        {
+            using var b = ic.ToBitmap(); using var big = new Bitmap(b.Width * 8, b.Height * 8);
+            using (var g = Graphics.FromImage(big)) { g.Clear(Color.FromArgb(40, 40, 40)); g.InterpolationMode = InterpolationMode.NearestNeighbor; g.DrawImage(b, 0, 0, big.Width, big.Height); }
+            big.Save(System.IO.Path.Combine(dir, $"icon-{name}.png"));
+        }
+    }
+#endif
+
     public string Tooltip => _icon.Text;
 
     public void SetTooltip(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;

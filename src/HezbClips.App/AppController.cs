@@ -850,6 +850,7 @@ public sealed class AppController : IDisposable
         {
             if (_recorder is null) return; // hardware detection still running
             wait.Stop();
+            if (Environment.GetEnvironmentVariable("HEZB_ICON_DIR") is { Length: > 0 } iconDir) _tray?.DebugDumpIcons(iconDir);
             _dbgLog?.Invoke($"autorec start {region} autostop={_s.AutoStopMinutes}min idle={_s.IdlePauseSeconds}s");
             var c = new RecordChoices(AudioSources.System, _s.VideoQuality, false, _s.GifFps, _s.GifWidth, false, false, false,
                 new HezbClips.Core.Settings.WebcamLayout(_s.WebcamShape, _s.WebcamCorner, _s.WebcamSize), _s.AutoStopMinutes, _s.IdlePauseSeconds);

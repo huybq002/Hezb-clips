@@ -37,6 +37,7 @@ sealed class RecordingMonitor : IDisposable
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Action<string>? _log;
+    readonly SystemIdleSource _idleSrc = new();
     long _lastSecond = -1; bool _longShown; TrayState _lastState = TrayState.Normal;
 
     /// <param name="applyPause">(pause, automatic): pause or resume the recording through the normal pause path.</param>
@@ -49,7 +50,7 @@ sealed class RecordingMonitor : IDisposable
         {
             _screen = new FrameChangeDetector(width, height, () => _clock.Elapsed);
             _rec.FrameObserved += _screen.Observe;
-            _dog = new RecordingWatchdog(opts, () => _clock.Elapsed, new SystemIdleSource(), _screen, () => _rec.IsPaused);
+            _dog = new RecordingWatchdog(opts, () => _clock.Elapsed, _idleSrc, _screen, () => _rec.IsPaused);
             _dog.PauseRequested += () => { _log?.Invoke("watchdog PauseRequested"); applyPause(true, true); };
             _dog.ResumeRequested += () => { _log?.Invoke("watchdog ResumeRequested"); applyPause(false, true); };
             _dog.WarnStop += n => { _log?.Invoke($"watchdog WarnStop {n}"); warn(n); };
@@ -86,8 +87,15 @@ sealed class RecordingMonitor : IDisposable
         _tray.SetState(state);
         var clock = RecordTimeFormat.Clock(t);
         _tray.SetTooltip(!paused ? Loc.T("Đang quay {0}", clock) : AutoPaused ? Loc.T("Tự động tạm dừng {0}", clock) : Loc.T("Tạm dừng {0}", clock));
-        _log?.Invoke($"tray icon={state} tooltip=\"{_tray.Tooltip}\"");
+        _log?.Invoke($"tray icon={state} tooltip=\"{_tray.Tooltip}\" idle={_idleSrc.SecondsSinceInput():F1}s" + DbgGdi());
     }
+
+#if DEBUG
+    [DllImport("user32.dll")] static extern uint GetGuiResources(IntPtr hProcess, uint flags);
+    static string DbgGdi() => $" gdi={GetGuiResources(Process.GetCurrentProcess().Handle, 0)} user={GetGuiResources(Process.GetCurrentProcess().Handle, 1)}";
+#else
+    static string DbgGdi() => "";
+#endif
 
     public void Dispose()
     {
