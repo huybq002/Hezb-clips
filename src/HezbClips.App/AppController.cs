@@ -86,6 +86,10 @@ public sealed class AppController : IDisposable
         _update.Cleanup();
         _ = _update.CheckSilentAsync();
         if (showMain) OpenLibrary();
+#if DEBUG
+        // test seam (Debug builds only): open Settings > Nâng cao right away so UI automation needs no mouse
+        if (Environment.GetEnvironmentVariable("HEZB_OPEN_ADVANCED") == "1") { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }
+#endif
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
 
