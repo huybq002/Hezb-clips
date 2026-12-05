@@ -24,6 +24,7 @@ public sealed class UpdateFlow
     readonly HttpClient _http = NewHttp();
     readonly UpdateChecker _checker;
     CancellationTokenSource? _cts;
+    bool _checking;
 
     public UpdateFlow(AppSettings s, Action save, Func<bool> recording, Action exit)
     {
@@ -67,8 +68,11 @@ public sealed class UpdateFlow
     /// <summary>Silent check: at start (24 h throttle) or when Settings opens (1 h); failures show nothing.</summary>
     public async Task CheckSilentAsync(TimeSpan? minAge = null)
     {
-        if (Busy) return;
-        var info = await _checker.AutoCheckAsync(_s, Current, _recording(), DateTime.UtcNow, _save, minAge);
+        if (Busy || Pending is not null || _checking) return;
+        _checking = true;
+        UpdateInfo? info;
+        try { info = await _checker.AutoCheckAsync(_s, Current, _recording(), DateTime.UtcNow, _save, minAge); }
+        finally { _checking = false; }
         if (info is null) return;
         Pending = info; Raise();
     }

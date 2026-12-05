@@ -69,15 +69,15 @@ public class UpdateChecker(HttpClient http)
     }
 
     /// <summary>The silent check: honours the throttle (`minAge`, 24 h by default) and the recording rule, stamps
-    /// LastUpdateCheck after an answer, and swallows every failure (offline, rate limit, bad answer) as "nothing to report".</summary>
+    /// LastUpdateCheck after a "nothing new" answer, and swallows every failure (offline, rate limit, bad answer) as "nothing to report".</summary>
     public async Task<UpdateInfo?> AutoCheckAsync(AppSettings s, Version current, bool recording, DateTime utcNow, Action save, TimeSpan? minAge = null, CancellationToken ct = default)
     {
         if (!UpdatePolicy.ShouldAutoCheck(s, utcNow, recording, minAge)) return null;
         try
         {
             var info = await CheckAsync(s.UpdateFeedUrl, current, ct);
-            s.LastUpdateCheck = utcNow; // only an answer counts as checked, so offline starts retry
-            try { save(); } catch (Exception) { }
+            // only a "nothing new" answer is remembered: while an update is waiting, every start and every Settings visit looks again, so the button comes back after a restart
+            if (info is null) { s.LastUpdateCheck = utcNow; try { save(); } catch (Exception) { } }
             return info;
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }
