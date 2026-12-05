@@ -209,22 +209,34 @@ public class UpdateTests
     static Task<UpdateInfo?> Auto(UpdateChecker c, AppSettings? s = null, bool recording = false) =>
         c.AutoCheckAsync(s ?? new AppSettings(), V100, recording, DateTime.UtcNow, () => { });
 
-    [Fact] public async Task Auto_check_reports_update_and_stamps_time()
+    [Fact] public async Task Auto_check_reports_update_and_only_remembers_a_nothing_new_answer()
     {
         var (c, h) = Checker(_ => Text(Release(assets: SetupAsset())));
         var s = new AppSettings();
         var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
         Assert.Equal("1.0.1", (await c.AutoCheckAsync(s, V100, false, now, () => { }))!.Version);
-        Assert.Equal(now, s.LastUpdateCheck);
-        Assert.Null(await c.AutoCheckAsync(s, V100, false, now.AddHours(1), () => { }));      // throttled
-        Assert.Single(h.Seen);
-        Assert.NotNull(await c.AutoCheckAsync(s, V100, false, now.AddHours(25), () => { })); // due again after 24 h
+        Assert.Equal(default, s.LastUpdateCheck);                       // update waiting: look again next time
+        Assert.NotNull(await c.AutoCheckAsync(s, V100, false, now.AddMinutes(5), () => { }));
         Assert.Equal(2, h.Seen.Count);
-        Assert.NotNull(await c.AutoCheckAsync(s, V100, false, now.AddHours(26), () => { }, UpdatePolicy.SettingsInterval)); // Settings: 1 h is enough
-        Assert.Equal(3, h.Seen.Count);
-        Assert.Null(await c.AutoCheckAsync(s, V100, false, now.AddHours(26).AddMinutes(30), () => { }, UpdatePolicy.SettingsInterval));
-        Assert.Equal(3, h.Seen.Count);
         Assert.Null(await c.AutoCheckAsync(new AppSettings(), V100, recording: true, now, () => { }));
+        Assert.Equal(2, h.Seen.Count);
+        Assert.Null(await c.AutoCheckAsync(s, new Version(1, 0, 1), false, now, () => { })); // up to date: stamped
+        Assert.Equal(now, s.LastUpdateCheck);
+    }
+
+    [Fact] public async Task Throttle_applies_after_a_nothing_new_answer()
+    {
+        var (c, h) = Checker(_ => Text(Release(assets: SetupAsset())));
+        var s = new AppSettings(); var v = new Version(1, 0, 1);
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        await c.AutoCheckAsync(s, v, false, now, () => { });
+        await c.AutoCheckAsync(s, v, false, now.AddHours(1), () => { });                       // start: 24 h not over
+        Assert.Single(h.Seen);
+        await c.AutoCheckAsync(s, v, false, now.AddHours(1), () => { }, UpdatePolicy.SettingsInterval); // Settings: 1 h is enough
+        Assert.Equal(2, h.Seen.Count);
+        await c.AutoCheckAsync(s, v, false, now.AddHours(1).AddMinutes(30), () => { }, UpdatePolicy.SettingsInterval);
+        Assert.Equal(2, h.Seen.Count);
+        await c.AutoCheckAsync(s, v, false, now.AddHours(26), () => { });                      // start again after 24 h
         Assert.Equal(3, h.Seen.Count);
     }
 
