@@ -36,6 +36,12 @@ public class AppSettings
     public int DelaySeconds { get; set; } = 3;
     /// <summary>3-2-1 before a recording starts (0 = off). It also hides the audio device start-up from the video.</summary>
     public int RecordCountdownSeconds { get; set; } = 3;
+    /// <summary>One tray balloon "Đã quay N phút" when a recording first passes this many minutes (0 = off).</summary>
+    public int RecordLongWarningMinutes { get; set; } = 10;
+    /// <summary>Stop a recording after this many recorded minutes (0 = off); paused time does not count.</summary>
+    public int AutoStopMinutes { get; set; } = 0;
+    /// <summary>Pause when there is no keyboard / mouse input for this many seconds and the screen is static (0 = off).</summary>
+    public int IdlePauseSeconds { get; set; } = 0;
     public int GifFps { get; set; } = 15;
     public int GifWidth { get; set; } = 960;
     public bool ShowClicks { get; set; } = true;
