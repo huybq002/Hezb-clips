@@ -19,7 +19,7 @@ public sealed class SettingsView : Grid
     readonly Action _onRedetect;
     readonly Action<AppTheme> _onTheme;
     readonly ComboBox _theme = new(), _lang = new(), _imgQuality = new(), _imgFormat = new(), _vidQuality = new(), _mode = new(), _fps = new(),
-        _delay = new(), _recCountdown = new(), _gifFps = new(), _gifWidth = new(), _retention = new();
+        _delay = new(), _recCountdown = new(), _autoStop = new(), _idlePause = new(), _longWarn = new(), _gifFps = new(), _gifWidth = new(), _retention = new();
     readonly CheckBox _sys = new() { Content = Loc.T("Thu âm thanh hệ thống") }, _mic = new() { Content = Loc.T("Thu microphone") },
         _startup = new() { Content = Loc.T("Khởi động cùng Windows (chạy ẩn ở khay hệ thống)") },
         _editAfter = new() { Content = Loc.T("Tự mở trình chỉnh sửa ngay sau khi chụp ảnh") },
@@ -74,6 +74,10 @@ public sealed class SettingsView : Grid
         _mode.ItemsSource = new[] { Loc.T("Tự động (theo cấu hình máy)"), Loc.T("Live (upscale khi quay)"), Loc.T("Nền (upscale sau khi quay)") }; _mode.SelectedIndex = (int)s.VideoMode;
         _recCountdown.ItemsSource = new[] { Loc.T("Tắt"), Loc.T("3 giây"), Loc.T("5 giây"), Loc.T("10 giây") };
         _recCountdown.SelectedIndex = s.RecordCountdownSeconds >= 10 ? 3 : s.RecordCountdownSeconds >= 5 ? 2 : s.RecordCountdownSeconds >= 1 ? 1 : 0;
+        _autoStop.ItemsSource = RecordControlBar.AutoStopNames; _autoStop.SelectedIndex = Math.Max(0, Array.IndexOf(RecordControlBar.AutoStopValues, s.AutoStopMinutes));
+        _idlePause.ItemsSource = RecordControlBar.IdlePauseNames; _idlePause.SelectedIndex = Math.Max(0, Array.IndexOf(RecordControlBar.IdlePauseValues, s.IdlePauseSeconds));
+        _longWarn.ItemsSource = new[] { Loc.T("Tắt"), Loc.T("5 phút"), Loc.T("10 phút"), Loc.T("30 phút"), Loc.T("60 phút") };
+        _longWarn.SelectedIndex = Math.Max(0, Array.IndexOf(LongWarnValues, s.RecordLongWarningMinutes));
         _fps.ItemsSource = new[] { "30", "60" }; _fps.SelectedIndex = s.Fps >= 60 ? 1 : 0;
         _gifFps.ItemsSource = new[] { "10 fps", "15 fps", "20 fps", "30 fps" }; _gifFps.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { 10, 15, 20, 30 }, s.GifFps));
         _gifWidth.ItemsSource = new[] { "480 px", "720 px", "960 px", Loc.T("Giữ nguyên kích thước") }; _gifWidth.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { 480, 720, 960, 0 }, s.GifWidth));
@@ -175,6 +179,8 @@ public sealed class SettingsView : Grid
         return p;
     }
 
+    static readonly int[] LongWarnValues = { 0, 5, 10, 30, 60 };
+
     UIElement BuildVideo()
     {
         var p = Page(Loc.T("Video & âm thanh"), Loc.T("Cách quay màn hình."));
@@ -182,6 +188,9 @@ public sealed class SettingsView : Grid
         Field(p, Loc.T("Chế độ quay video"), _mode);
         Field(p, "FPS", _fps);
         Field(p, Loc.T("Đếm ngược trước khi quay"), _recCountdown, Loc.T("Cho bạn thời gian chuẩn bị, và để thiết bị âm thanh khởi động xong nên video không mất phần đầu."));
+        Field(p, Loc.T("Tự dừng sau"), _autoStop, Loc.T("Dừng quay khi đủ thời gian đã quay (không tính lúc tạm dừng). Báo trước 10 giây."));
+        Field(p, Loc.T("Tạm dừng khi không thao tác"), _idlePause, Loc.T("Tạm dừng khi không có thao tác bàn phím, chuột và màn hình cũng đứng yên; tiếp tục khi bạn thao tác hoặc màn hình thay đổi."));
+        Field(p, Loc.T("Nhắc khi quay lâu"), _longWarn, Loc.T("Hiện một thông báo ở khay khi đã quay quá thời gian này."));
         Check(p, _sys, 18); Check(p, _mic, 6);
         p.Children.Add(new TextBlock { Text = Loc.T("Hiệu ứng mặc định khi quay"), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Text"), Margin = new Thickness(0, 24, 0, 0) });
         Check(p, _clicks, 8); Check(p, _keys, 6); Check(p, _cam, 6);
@@ -319,6 +328,9 @@ public sealed class SettingsView : Grid
         _s.Fps = _fps.SelectedIndex == 1 ? 60 : 30;
         _s.DelaySeconds = _delay.SelectedIndex switch { 2 => 10, 1 => 5, _ => 3 };
         _s.RecordCountdownSeconds = _recCountdown.SelectedIndex switch { 3 => 10, 2 => 5, 1 => 3, _ => 0 };
+        _s.AutoStopMinutes = RecordControlBar.AutoStopValues[Math.Max(0, _autoStop.SelectedIndex)];
+        _s.IdlePauseSeconds = RecordControlBar.IdlePauseValues[Math.Max(0, _idlePause.SelectedIndex)];
+        _s.RecordLongWarningMinutes = LongWarnValues[Math.Max(0, _longWarn.SelectedIndex)];
         _s.GifFps = new[] { 10, 15, 20, 30 }[Math.Max(0, _gifFps.SelectedIndex)];
         _s.GifWidth = new[] { 480, 720, 960, 0 }[Math.Max(0, _gifWidth.SelectedIndex)];
         _s.LibraryRetentionDays = _retention.SelectedIndex switch { 3 => 90, 2 => 30, 1 => 7, _ => 0 };

@@ -42,6 +42,7 @@ public sealed class AppController : IDisposable
     RecordControlBar? _bar;
     MainWindow? _main;
     bool _busy, _recording, _restoreMain;
+    RecordingMonitor? _monitor;
 
     public AppController(Application app)
     {
@@ -89,6 +90,7 @@ public sealed class AppController : IDisposable
 #if DEBUG
         // test seam (Debug builds only): open Settings > Nâng cao right away so UI automation needs no mouse
         if (Environment.GetEnvironmentVariable("HEZB_OPEN_ADVANCED") == "1") { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }
+        DebugAutoRecord();
 #endif
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
@@ -437,7 +439,7 @@ public sealed class AppController : IDisposable
         try
         {
             // remember what the user picked for next time
-            _s.GifFps = c.GifFps; _s.GifWidth = c.GifWidth; _s.ShowClicks = c.Clicks; _s.ShowKeys = c.Keys; _s.Webcam = c.Webcam; _s.WebcamShape = c.Cam.Shape; _s.WebcamCorner = c.Cam.Corner; _s.WebcamSize = c.Cam.Size;
+            _s.AutoStopMinutes = c.AutoStopMinutes; _s.IdlePauseSeconds = c.IdlePauseSeconds; _s.GifFps = c.GifFps; _s.GifWidth = c.GifWidth; _s.ShowClicks = c.Clicks; _s.ShowKeys = c.Keys; _s.Webcam = c.Webcam; _s.WebcamShape = c.Cam.Shape; _s.WebcamCorner = c.Cam.Corner; _s.WebcamSize = c.Cam.Size;
             if (!c.Gif) { _s.VideoQuality = c.Quality; _s.CaptureSystemAudio = c.Audio.HasFlag(AudioSources.System); _s.CaptureMicrophone = c.Audio.HasFlag(AudioSources.Microphone); }
             try { _store.Save(_s); } catch (Exception) { /* not worth failing the recording over */ }
 
@@ -485,6 +487,10 @@ public sealed class AppController : IDisposable
             _focus?.SetState(recording: true);
             StartEffects(region, c);
             _tray?.SetRecording(true);
+            _monitor?.Dispose();
+            _monitor = new RecordingMonitor(_s, _recorder, _tray, req.Region.Width & ~1, req.Region.Height & ~1, watch: !c.Gif,
+                (pause, auto) => ApplyPause(pause, auto), () => _ = StopRecordingAsync(),
+                n => Toast.Show(Loc.T("Sẽ tự dừng sau {0} giây", n)), DbgLogger);
             _quality = c.Quality;
         }
         catch (Exception ex)
@@ -494,12 +500,20 @@ public sealed class AppController : IDisposable
         }
     }
 
+    // log sink for the debug-only test seams (null in Release builds)
+    Action<string>? DbgLogger =>
+#if DEBUG
+        _dbgLog;
+#else
+        null;
+#endif
+
     DateTime _gifStarted;
     TimeSpan _gifLeft;
 
     /// <summary>Pause or resume (bar button or hotkey): the paused stretch is left out of the video and audio,
     /// and the 60 s GIF limit stops counting too.</summary>
-    void ApplyPause(bool pause)
+    void ApplyPause(bool pause, bool auto = false)
     {
         if (!_recording || _recorder is null) return;
         if (pause != _recorder.IsPaused)
@@ -516,6 +530,7 @@ public sealed class AppController : IDisposable
             }
         }
         _bar?.SetPaused(pause);
+        _bar?.SetAutoPaused(auto && pause);
         _focus?.SetState(recording: true, paused: pause);
     }
 
@@ -535,6 +550,7 @@ public sealed class AppController : IDisposable
         _gifLimit?.Stop(); _gifLimit = null;
         var wasGif = _gifMode; _gifMode = false;
         _tray?.SetRecording(false);
+        _monitor?.Dispose(); _monitor = null;
         StopEffects();
         _bar?.Close(); _bar = null; CloseFocus();
         try
@@ -808,6 +824,58 @@ public sealed class AppController : IDisposable
         catch (Exception) { /* registry blocked: ignore */ }
     }
 
+#if DEBUG
+    // ---- test seam (Debug builds only; Release contains none of this) ----
+    // HEZB_AUTOREC="x,y,w,h,seconds" records that screen region right away with the saved choices and stops after <seconds>.
+    // HEZB_LOG=<file> receives the watchdog events and the tray icon / tooltip each second. HEZB_AUTOSTOP_MIN / HEZB_IDLE_SEC override
+    // the two timers for this run; HEZB_FLIP_AT=<s> flips a small window inside the region at that second (a screen change).
+    Action<string>? _dbgLog;
+
+    void DebugAutoRecord()
+    {
+        var spec = Environment.GetEnvironmentVariable("HEZB_AUTOREC");
+        if (string.IsNullOrWhiteSpace(spec)) return;
+        var logPath = Environment.GetEnvironmentVariable("HEZB_LOG");
+        var t0 = Stopwatch.StartNew();
+        if (!string.IsNullOrEmpty(logPath))
+            _dbgLog = m => { try { File.AppendAllText(logPath, $"{t0.Elapsed.TotalSeconds,7:F2}s {m}{Environment.NewLine}"); } catch (Exception) { } };
+        var p = spec.Split(',').Select(v => int.Parse(v.Trim())).ToArray();
+        var region = new System.Drawing.Rectangle(p[0], p[1], p[2] & ~1, p[3] & ~1);
+        int seconds = p[4];
+        _s.RecordCountdownSeconds = 0;
+        if (int.TryParse(Environment.GetEnvironmentVariable("HEZB_AUTOSTOP_MIN"), out var am)) _s.AutoStopMinutes = am;
+        if (int.TryParse(Environment.GetEnvironmentVariable("HEZB_IDLE_SEC"), out var isec)) _s.IdlePauseSeconds = isec;
+        var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        wait.Tick += (_, _) =>
+        {
+            if (_recorder is null) return; // hardware detection still running
+            wait.Stop();
+            _dbgLog?.Invoke($"autorec start {region} autostop={_s.AutoStopMinutes}min idle={_s.IdlePauseSeconds}s");
+            var c = new RecordChoices(AudioSources.System, _s.VideoQuality, false, _s.GifFps, _s.GifWidth, false, false, false,
+                new HezbClips.Core.Settings.WebcamLayout(_s.WebcamShape, _s.WebcamCorner, _s.WebcamSize), _s.AutoStopMinutes, _s.IdlePauseSeconds);
+            StartRecording(region, c);
+            if (int.TryParse(Environment.GetEnvironmentVariable("HEZB_FLIP_AT"), out var flip))
+                _ = Task.Delay(TimeSpan.FromSeconds(flip + _s.RecordCountdownSeconds)).ContinueWith(_ => _app.Dispatcher.Invoke(() => DebugFlipWindow(region)));
+            _ = Task.Delay(TimeSpan.FromSeconds(seconds + _s.RecordCountdownSeconds)).ContinueWith(_ => _app.Dispatcher.Invoke(async () =>
+            {
+                if (_recording) { _dbgLog?.Invoke("autorec timeout stop"); await StopRecordingAsync(); }
+                _dbgLog?.Invoke("autorec done; exit");
+                _app.Shutdown();
+            }));
+        };
+        wait.Start();
+    }
+
+    void DebugFlipWindow(System.Drawing.Rectangle region)
+    {
+        var w = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false, Topmost = true, ShowActivated = false, Width = Math.Min(400, region.Width / 2), Height = Math.Min(300, region.Height / 2),
+            Left = region.X + 10, Top = region.Y + 10, Background = System.Windows.Media.Brushes.White };
+        w.Show();
+        _dbgLog?.Invoke("flip window shown (screen change)");
+        _ = Task.Delay(4000).ContinueWith(_ => _app.Dispatcher.Invoke(w.Close));
+    }
+#endif
+
     public void Dispose()
     {
         _bridge?.Dispose();
@@ -817,6 +885,7 @@ public sealed class AppController : IDisposable
             _recording = false; StopEffects(); _bar?.Close(); CloseFocus();
             try { Task.Run(() => _recorder.StopAsync()).Wait(TimeSpan.FromSeconds(30)); } catch (Exception) { }
         }
+        _monitor?.Dispose(); _monitor = null;
         StopEffects();
         _hotkeys?.UnregisterAll();
         _hk?.Dispose();

@@ -15,7 +15,7 @@ using HezbClips.Core.Localization;
 namespace HezbClips.App.Windows;
 
 /// <summary>Everything the user picked on the record bar.</summary>
-public record RecordChoices(AudioSources Audio, ExportQuality Quality, bool Gif, int GifFps, int GifWidth, bool Clicks, bool Keys, bool Webcam, WebcamLayout Cam);
+public record RecordChoices(AudioSources Audio, ExportQuality Quality, bool Gif, int GifFps, int GifWidth, bool Clicks, bool Keys, bool Webcam, WebcamLayout Cam, int AutoStopMinutes, int IdlePauseSeconds);
 
 /// <summary>Bar shown after picking a region: choose audio, quality, GIF options and effects, press Record,
 /// then Pause / Stop. Excluded from screen capture (WDA_EXCLUDEFROMCAPTURE) so it never appears in the video.</summary>
@@ -28,6 +28,11 @@ public sealed class RecordControlBar : Window
 
     static readonly int[] GifFpsValues = { 10, 15, 20, 30 };
     static readonly int[] GifWidthValues = { 480, 720, 960, 0 };
+    /// <summary>"Tự dừng sau" minutes and "Tạm dừng khi không thao tác" seconds (0 = off); shared with Settings > Video.</summary>
+    public static readonly int[] AutoStopValues = { 0, 1, 5, 10, 30, 60 };
+    public static readonly int[] IdlePauseValues = { 0, 5, 10, 30 };
+    public static string[] AutoStopNames => new[] { Loc.T("Tắt"), Loc.T("1 phút"), Loc.T("5 phút"), Loc.T("10 phút"), Loc.T("30 phút"), Loc.T("60 phút") };
+    public static string[] IdlePauseNames => new[] { Loc.T("Tắt"), Loc.T("5 giây"), Loc.T("10 giây"), Loc.T("30 giây") };
 
     readonly ToggleButton _sys = new() { Content = Ui.Content(Loc.T("\uE767 Âm thanh máy")), Margin = new Thickness(0, 0, 6, 0) };
     readonly ToggleButton _mic = new() { Content = Ui.Content("\uE720 Mic"), Margin = new Thickness(0, 0, 6, 0) };
@@ -44,6 +49,9 @@ public sealed class RecordControlBar : Window
     readonly ComboBox _camShape = new() { Margin = new Thickness(6, 0, 0, 0), Width = 118, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Hình dạng webcam") };
     readonly ComboBox _camCorner = new() { Margin = new Thickness(6, 0, 0, 0), Width = 96, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Vị trí webcam (vẫn kéo thả được khi đang quay)") };
     readonly ComboBox _camSize = new() { Margin = new Thickness(6, 0, 0, 0), Width = 74, Visibility = Visibility.Collapsed, ToolTip = Loc.T("Kích thước webcam") };
+    // compact: the combos sit on the second row (before Quay), so the options row does not grow wider
+    readonly ComboBox _autoStop = new() { Margin = new Thickness(0, 0, 6, 0), Width = 140, ToolTip = Loc.T("Tự dừng sau") };
+    readonly ComboBox _idlePause = new() { Margin = new Thickness(0, 0, 10, 0), Width = 140, ToolTip = Loc.T("Tạm dừng khi không thao tác") };
     readonly System.Windows.Shapes.Ellipse _dot = new() { Width = 9, Height = 9, Fill = Ui.Brush("Disabled"), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _timer = new() { Text = "00:00", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 0), FontFamily = new FontFamily("Consolas"), FontSize = 15, Foreground = Ui.Brush("Text") };
     readonly Button _go = new() { Content = Ui.Content(Loc.T("\uE7C8 Quay")), Padding = new Thickness(16, 6, 16, 6), Style = Ui.Style("DangerButton") };
@@ -52,7 +60,7 @@ public sealed class RecordControlBar : Window
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Stopwatch _sw = new();
     readonly System.Drawing.Rectangle _region;
-    bool _recording, _paused, _starting;
+    bool _recording, _paused, _starting, _autoPaused;
 
     public event Action<RecordChoices>? RecordClicked;
     public event Action? StopClicked;
@@ -83,10 +91,16 @@ public sealed class RecordControlBar : Window
         foreach (var w in GifWidthValues) _gifWidth.Items.Add(w == 0 ? Loc.T("Gốc") : $"{w}px");
         _gifWidth.SelectedIndex = Math.Max(0, Array.IndexOf(GifWidthValues, s.GifWidth));
 
+        foreach (var n in AutoStopNames) _autoStop.Items.Add(Loc.T("Dừng sau: {0}", n));
+        foreach (var n in IdlePauseNames) _idlePause.Items.Add(Loc.T("Nghỉ sau: {0}", n));
+        _autoStop.SelectedIndex = Math.Max(0, Array.IndexOf(AutoStopValues, s.AutoStopMinutes));
+        _idlePause.SelectedIndex = Math.Max(0, Array.IndexOf(IdlePauseValues, s.IdlePauseSeconds));
+        AutomationProperties.SetName(_autoStop, Loc.T("Tự dừng sau")); AutomationProperties.SetName(_idlePause, Loc.T("Tạm dừng khi không thao tác"));
+
         var options = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var c in new UIElement[] { _sys, _mic, _gif, _quality, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize }) options.Children.Add(c);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        foreach (var c in new UIElement[] { _dot, _timer, _go, _pause, _cancel }) actions.Children.Add(c);
+        foreach (var c in new UIElement[] { _autoStop, _idlePause, _dot, _timer, _go, _pause, _cancel }) actions.Children.Add(c);
         var col = new StackPanel(); col.Children.Add(options); col.Children.Add(actions);
         Content = Ui.Card(col, 10);
 
@@ -103,7 +117,7 @@ public sealed class RecordControlBar : Window
         _tick.Tick += (_, _) =>
         {
             var t = _sw.Elapsed.ToString(@"mm\:ss");
-            _timer.Text = _gif.IsChecked == true ? t + " / 01:00" : t;
+            _timer.Text = _gif.IsChecked == true ? t + " / 01:00" : t + (_autoPaused ? " · " + Loc.T("Tự động tạm dừng") : "");
         };
         SourceInitialized += (_, _) => SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, WDA_EXCLUDEFROMCAPTURE);
         Loaded += (_, _) => PlaceNearRegion();
@@ -119,6 +133,8 @@ public sealed class RecordControlBar : Window
     void ApplyGifState(bool g)
     {
         _sys.IsEnabled = _mic.IsEnabled = _quality.IsEnabled = !g;
+        // GIF already stops at 60 s and has no audio to cut: the two timers do not apply
+        _autoStop.Visibility = _idlePause.Visibility = g ? Visibility.Collapsed : (_recording ? Visibility.Collapsed : Visibility.Visible);
         _gifFps.Visibility = _gifWidth.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
         _quality.Visibility = g ? Visibility.Collapsed : Visibility.Visible;
         _timer.Text = g ? "00:00 / 01:00" : "00:00";
@@ -138,6 +154,9 @@ public sealed class RecordControlBar : Window
         _dot.Fill = Ui.Brush(paused ? "Disabled" : "Danger");
     }
 
+    /// <summary>The pause was started (true) or ended (false) by the idle watchdog, not the user.</summary>
+    public void SetAutoPaused(bool auto) { _autoPaused = auto; }
+
     void OnGo()
     {
         if (_recording) { StopClicked?.Invoke(); return; }
@@ -147,10 +166,11 @@ public sealed class RecordControlBar : Window
         var isGif = _gif.IsChecked == true;
         var choices = new RecordChoices(a, q, isGif, GifFpsValues[Math.Max(0, _gifFps.SelectedIndex)], GifWidthValues[Math.Max(0, _gifWidth.SelectedIndex)],
             _clicks.IsChecked == true, _keys.IsChecked == true, _cam.IsChecked == true,
-            new WebcamLayout((WebcamShape)Math.Max(0, _camShape.SelectedIndex), (WebcamCorner)Math.Max(0, _camCorner.SelectedIndex), (WebcamSize)Math.Max(0, _camSize.SelectedIndex)));
+            new WebcamLayout((WebcamShape)Math.Max(0, _camShape.SelectedIndex), (WebcamCorner)Math.Max(0, _camCorner.SelectedIndex), (WebcamSize)Math.Max(0, _camSize.SelectedIndex)),
+            AutoStopValues[Math.Max(0, _autoStop.SelectedIndex)], IdlePauseValues[Math.Max(0, _idlePause.SelectedIndex)]);
         // the countdown (if any) runs before the recording: options are locked, "Hủy" still works until MarkStarted
         _starting = true;
-        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _go }) c.IsEnabled = false;
+        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _autoStop, _idlePause, _go }) c.IsEnabled = false;
         _timer.Text = Loc.T("Chuẩn bị…");
         RecordClicked?.Invoke(choices);
     }
@@ -161,7 +181,7 @@ public sealed class RecordControlBar : Window
         if (_recording) return;
         _starting = false; _recording = true; _sw.Restart(); _tick.Start();
         _timer.Text = _gif.IsChecked == true ? "00:00 / 01:00" : "00:00";
-        _cancel.IsEnabled = false; _go.IsEnabled = true;
+        _cancel.IsEnabled = false; _go.IsEnabled = true; _autoStop.Visibility = _idlePause.Visibility = Visibility.Collapsed;
         _go.Content = Ui.Content(Loc.T("\uE71A Dừng")); AutomationProperties.SetName(_go, Loc.T("Dừng")); _dot.Fill = Ui.Brush("Danger"); _pause.Visibility = Visibility.Visible;
         Dispatcher.BeginInvoke(PlaceNearRegion, DispatcherPriority.Loaded);
     }

@@ -1,14 +1,21 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Tray;
 
+public enum TrayState { Normal, Recording, Paused }
+
 public sealed class TrayHost : IDisposable
 {
     readonly NotifyIcon _icon;
     readonly ToolStripMenuItem _record;
+    // the normal icon plus two copies with a dot in the corner, built once and reused (no handles are created per second)
+    readonly Icon _normal, _recIcon, _pausedIcon;
+    TrayState _state;
     Action? _balloonClick;
 
     public TrayHost(System.Collections.Generic.IReadOnlyList<(string Text, Action Click)> items, Action toggleRecord, Action settings, Action exit, Action library)
@@ -21,7 +28,10 @@ public sealed class TrayHost : IDisposable
         menu.Items.Add(Loc.T("Thư viện"), null, (_, _) => library());
         menu.Items.Add(Loc.T("Cài đặt"), null, (_, _) => settings());
         menu.Items.Add(Loc.T("Thoát"), null, (_, _) => exit());
-        _icon = new NotifyIcon { Icon = LoadIcon(), Text = "Hezb Clips", ContextMenuStrip = menu, Visible = true };
+        _normal = LoadIcon();
+        _recIcon = WithDot(_normal, Color.FromArgb(0xE5, 0x39, 0x35));
+        _pausedIcon = WithDot(_normal, Color.FromArgb(0xFB, 0x8C, 0x00));
+        _icon = new NotifyIcon { Icon = _normal, Text = "Hezb Clips", ContextMenuStrip = menu, Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) library(); };
         // a click on an old balloon must not run the newest balloon's action
         _icon.BalloonTipClicked += (_, _) => { var act = _balloonClick; _balloonClick = null; act?.Invoke(); };
@@ -39,7 +49,40 @@ public sealed class TrayHost : IDisposable
         return SystemIcons.Application;
     }
 
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
+
+    /// <summary>A copy of <paramref name="src"/> with a filled circle in the bottom-right corner. The temporary HICON is
+    /// destroyed; the returned Icon owns its own copy and is disposed with the tray.</summary>
+    static Icon WithDot(Icon src, Color color)
+    {
+        using var bmp = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.DrawIcon(src, new Rectangle(0, 0, src.Width, src.Height));
+            var d = Math.Max(6, src.Width * 11 / 20);
+            var r = new Rectangle(src.Width - d, src.Height - d, d - 1, d - 1);
+            using var ring = new SolidBrush(Color.White); g.FillEllipse(ring, r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2);
+            using var fill = new SolidBrush(color); g.FillEllipse(fill, r);
+        }
+        var h = bmp.GetHicon();
+        try { using var tmp = Icon.FromHandle(h); return (Icon)tmp.Clone(); }
+        finally { DestroyIcon(h); }
+    }
+
+    /// <summary>Icon kind (normal / red dot / orange dot) as shown now; for tests and the debug log.</summary>
+    public TrayState State => _state;
+
+    public void SetState(TrayState state)
+    {
+        if (state == _state) return;
+        _state = state;
+        _icon.Icon = state switch { TrayState.Recording => _recIcon, TrayState.Paused => _pausedIcon, _ => _normal };
+    }
+
     public void SetRecording(bool on) => _record.Text = on ? Loc.T("Dừng quay") : Loc.T("Quay màn hình");
+
+    public string Tooltip => _icon.Text;
 
     public void SetTooltip(string text) => _icon.Text = text.Length > 63 ? text[..63] : text;
 
@@ -49,5 +92,5 @@ public sealed class TrayHost : IDisposable
         _icon.ShowBalloonTip(4000, title, text, ToolTipIcon.Info);
     }
 
-    public void Dispose() { _icon.Visible = false; _icon.Dispose(); }
+    public void Dispose() { _icon.Visible = false; _icon.Dispose(); _recIcon.Dispose(); _pausedIcon.Dispose(); if (!ReferenceEquals(_normal, SystemIcons.Application)) _normal.Dispose(); }
 }

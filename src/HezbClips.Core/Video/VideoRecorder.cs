@@ -37,6 +37,10 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
     long _written;
     ReadOnlyMemory<byte> _lastFrame;
     public bool IsPaused => _paused;
+    /// <summary>Recorded (not paused) time so far: the same clock the output length follows.</summary>
+    public TimeSpan RecordedTime => _clock.Elapsed;
+    /// <summary>Every captured frame, also while paused, before it is written. The buffer is reused: look at it inside the call.</summary>
+    public event Action<ReadOnlyMemory<byte>>? FrameObserved;
 
     /// <summary>Warm up the audio devices (they take about a second to start) while a countdown runs.</summary>
     public void PrepareAudio(AudioSources which) => audio.Prepare(which);
@@ -101,6 +105,7 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
 
     void OnFrame(ReadOnlyMemory<byte> frame)
     {
+        FrameObserved?.Invoke(frame);
         lock (_lock)
         {
             if (_proc is null || _writeFailed || _paused) return;
