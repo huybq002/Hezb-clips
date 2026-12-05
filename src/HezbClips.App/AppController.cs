@@ -82,7 +82,10 @@ public sealed class AppController : IDisposable
         if (_failures.Count > 0)
             _tray.Balloon(Loc.T("Phím tắt bị chiếm"), string.Join(", ", _failures.Select(f => f.Combo)) + Loc.T(". Bấm để đổi trong Cài đặt."), OpenSettings);
         CleanupLibrary();
-        AutoCheckUpdate();
+        _update = new UpdateFlow(_s, SaveSettingsQuietly, () => _recording, () => _main?.IsVisible == true,
+            (title, text, click) => _tray?.Balloon(title, text, click), ShowUpdateBanner, () => _app.Shutdown());
+        _update.Cleanup();
+        _ = _update.AutoCheckAsync();
         if (showMain) OpenLibrary();
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
@@ -609,9 +612,10 @@ public sealed class AppController : IDisposable
                 Redetect: () => { if (_ffmpeg is not null) DetectHardware(force: true); },
                 Theme: ThemeManager.Apply),
                 advanced: (st, onApply) => AdvancedPage.Build(st, onApply, new AdvancedHost(
-                    EsrganPath: () => _esrgan, InstallEsrgan: InstallEsrganAsync, CheckUpdate: CheckUpdateAsync,
-                    DownloadUpdate: DownloadUpdateAsync, CurrentVersion: CurrentVersion.ToString(3),
-                    BridgeStatus: () => _bridge?.Status ?? Loc.T("Đang tắt"), ExtensionDir: Path.Combine(AppContext.BaseDirectory, "browser-extension"))));
+                    EsrganPath: () => _esrgan, InstallEsrgan: InstallEsrganAsync, CheckUpdate: _update!.CheckAsync,
+                    InstallUpdate: (info, progress) => _update!.InstallAsync(info, progress), CurrentVersion: _update!.Current.ToString(3),
+                    BridgeStatus: () => _bridge?.Status ?? Loc.T("Đang tắt"), ExtensionDir: Path.Combine(AppContext.BaseDirectory, "browser-extension"))),
+                update: _update);
             _main.Closed += (_, _) => _main = null;
         }
         if (!_main.IsVisible) _main.Show();
@@ -666,8 +670,6 @@ public sealed class AppController : IDisposable
         return c;
     }
 
-    static Version CurrentVersion => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(1, 0, 0);
-
     async Task InstallEsrganAsync(IProgress<double> progress)
     {
         var exe = await new HezbClips.Core.Tools.ToolInstaller(_http).InstallRealEsrganAsync(Path.Combine(_dataDir, "tools"), progress);
@@ -675,27 +677,12 @@ public sealed class AppController : IDisposable
         if (_ffmpeg is not null) DetectHardware(force: true); // re-probe: Vulkan now testable, upscaler picked up
     }
 
-    Task<HezbClips.Core.Tools.UpdateInfo?> CheckUpdateAsync(string feedUrl) =>
-        new HezbClips.Core.Tools.UpdateChecker(_http).CheckAsync(feedUrl, CurrentVersion);
+    UpdateFlow? _update;
 
-    Task<string> DownloadUpdateAsync(HezbClips.Core.Tools.UpdateInfo info, IProgress<double> progress) =>
-        new HezbClips.Core.Tools.UpdateChecker(_http).DownloadAsync(info, Path.Combine(Path.GetTempPath(), "HezbClips-update"), progress);
+    void SaveSettingsQuietly() { try { _store.Save(_s); } catch (Exception) { } }
 
-    /// <summary>Quiet check at startup; only speaks up when a newer version exists.</summary>
-    void AutoCheckUpdate()
-    {
-        if (!_s.AutoCheckUpdates || string.IsNullOrWhiteSpace(_s.UpdateFeedUrl)) return;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var info = await CheckUpdateAsync(_s.UpdateFeedUrl);
-                if (info is not null)
-                    _app.Dispatcher.Invoke(() => _tray?.Balloon(Loc.T("Có bản cập nhật Hezb Clips"), Loc.T("Phiên bản {0} đã sẵn sàng. Bấm để mở Cài đặt > Nâng cao.", info.Version), () => { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }));
-            }
-            catch (Exception) { /* offline or bad feed: stay quiet at startup */ }
-        });
-    }
+    /// <summary>Show the update banner: open the main window (the banner reads the pending update from the flow).</summary>
+    void ShowUpdateBanner() => OpenLibrary();
 
     bool _scrolling, _scrollCancel;
 

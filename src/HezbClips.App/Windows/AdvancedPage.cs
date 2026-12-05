@@ -15,7 +15,7 @@ public sealed record AdvancedHost(
     Func<string?> EsrganPath,
     Func<IProgress<double>, Task> InstallEsrgan,
     Func<string, Task<UpdateInfo?>> CheckUpdate,
-    Func<UpdateInfo, IProgress<double>, Task<string>> DownloadUpdate,
+    Func<UpdateInfo, IProgress<double>, Task> InstallUpdate,
     string CurrentVersion,
     Func<string> BridgeStatus,
     string ExtensionDir);
@@ -95,8 +95,13 @@ public static class AdvancedPage
         p.Children.Add(T(Loc.T("Phiên bản hiện tại: {0}", host.CurrentVersion), 13, top: 8));
         p.Children.Add(T(Loc.T("Địa chỉ feed cập nhật (https)"), 12, dim: true, top: 12));
         var feed = new TextBox { Text = s.UpdateFeedUrl, Margin = new Thickness(0, 4, 0, 0) };
-        p.Children.Add(feed);
-        p.Children.Add(T(Loc.T("Feed là một file JSON dạng {\"version\":\"1.2.0\",\"url\":\"https://…/HezbClips.zip\",\"notes\":\"…\",\"sha256\":\"tùy chọn\"}. Nhớ bấm \"Lưu thay đổi\" để giữ địa chỉ."), 12, dim: true, top: 6));
+        var feedHint = T(UpdateChecker.GitHubLatestUrl, 13, dim: true); // placeholder: shown while the box is empty (empty = official GitHub releases)
+        feedHint.IsHitTestVisible = false; feedHint.Margin = new Thickness(6, 0, 0, 0); feedHint.VerticalAlignment = VerticalAlignment.Center;
+        feedHint.Visibility = feed.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        feed.TextChanged += (_, _) => feedHint.Visibility = feed.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var feedBox = new Grid(); feedBox.Children.Add(feed); feedBox.Children.Add(feedHint);
+        p.Children.Add(feedBox);
+        p.Children.Add(T(Loc.T("Để trống để dùng bản phát hành chính thức trên GitHub. Feed tùy chọn là một file JSON dạng {\"version\":\"1.2.0\",\"url\":\"https://…/HezbClips-Setup.exe\",\"notes\":\"…\",\"sha256\":\"bắt buộc để cài\"}. Nhớ bấm \"Lưu thay đổi\" để giữ địa chỉ."), 12, dim: true, top: 6));
 
         var auto = new CheckBox { Content = Loc.T("Tự kiểm tra khi mở ứng dụng"), IsChecked = s.AutoCheckUpdates, Margin = new Thickness(0, 10, 0, 0) };
         p.Children.Add(auto);
@@ -104,7 +109,7 @@ public static class AdvancedPage
         onApply(() => { s.UpdateFeedUrl = feed.Text.Trim(); s.AutoCheckUpdates = auto.IsChecked == true; });
         var status = T("", 13, top: 10);
         var check = new Button { Content = Loc.T("Kiểm tra cập nhật"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7) };
-        var download = new Button { Content = Loc.T("Tải bản mới"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7), Style = Ui.Style("PrimaryButton"), Visibility = Visibility.Collapsed };
+        var download = new Button { Content = Loc.T("Cập nhật"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7), Style = Ui.Style("PrimaryButton"), Visibility = Visibility.Collapsed };
         var dlBar = new ProgressBar { Height = 6, Maximum = 1, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
         UpdateInfo? found = null;
         check.Click += async (_, _) =>
@@ -114,7 +119,7 @@ public static class AdvancedPage
             {
                 found = await host.CheckUpdate(feed.Text.Trim());
                 if (found is null) status.Text = Loc.T("✓ Bạn đang dùng bản mới nhất.");
-                else { status.Text = Loc.T("Có bản mới {0}. {1}", found.Version, found.Notes); download.Content = Loc.T("Tải bản {0}", found.Version); download.Visibility = Visibility.Visible; }
+                else { status.Text = Loc.T("Có bản mới {0}. {1}", found.Version, found.Notes); download.Content = Loc.T("Cập nhật lên bản {0}", found.Version); download.Visibility = Visibility.Visible; }
             }
             catch (Exception ex) { status.Text = Loc.T("Không kiểm tra được: ") + ex.Message; }
             finally { check.IsEnabled = true; }
@@ -122,27 +127,14 @@ public static class AdvancedPage
         download.Click += async (_, _) =>
         {
             if (found is null) return;
-            download.IsEnabled = false; dlBar.Visibility = Visibility.Visible; dlBar.Value = 0;
+            download.IsEnabled = false; check.IsEnabled = false; dlBar.Visibility = Visibility.Visible; dlBar.Value = 0; status.Text = Loc.T("Đang tải…");
             try
             {
-                var file = await host.DownloadUpdate(found, new Progress<double>(v => dlBar.Value = v));
-                status.Text = Loc.T("✓ Đã tải xong: ") + file;
-                var runnable = Path.GetExtension(file).ToLowerInvariant() is ".exe" or ".msi";
-                if (runnable && string.IsNullOrWhiteSpace(found.Sha256))
-                {
-                    // without a checksum we cannot tell the file is the one the feed meant: never run it automatically
-                    status.Text = Loc.T("Đã tải: ") + file + Loc.T(". Feed không có mã SHA-256 nên ứng dụng không tự chạy file này; hãy kiểm tra trước khi mở.");
-                    Process.Start("explorer.exe", $"/select,\"{file}\"");
-                }
-                else if (runnable)
-                {
-                    if (MessageBox.Show(Window.GetWindow(p), Loc.T("Chạy trình cài đặt vừa tải ngay bây giờ?\nỨng dụng sẽ đóng để cập nhật."), "Hezb Clips", MessageBoxButton.OKCancel) == MessageBoxResult.OK)
-                    { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); Application.Current.Shutdown(); }
-                }
-                else Process.Start("explorer.exe", $"/select,\"{file}\"");
+                // downloads, checks the SHA-256, then exits the app and lets the installer take over
+                await host.InstallUpdate(found, new Progress<double>(v => dlBar.Value = v));
             }
-            catch (Exception ex) { status.Text = Loc.T("Không tải được: ") + ex.Message; }
-            finally { download.IsEnabled = true; dlBar.Visibility = Visibility.Collapsed; }
+            catch (Exception ex) { status.Text = Loc.T("Không cập nhật được: ") + ex.Message; }
+            finally { download.IsEnabled = true; check.IsEnabled = true; dlBar.Visibility = Visibility.Collapsed; }
         };
         p.Children.Add(check); p.Children.Add(status); p.Children.Add(download); p.Children.Add(dlBar);
         return p;

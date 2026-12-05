@@ -27,7 +27,7 @@ public sealed class MainWindow : Window
     readonly WrapPanel _tools = new() { Margin = new Thickness(20, 0, 20, 10) };
     readonly MainActions _a;
 
-    public MainWindow(AppSettings s, string? ffmpeg, string dataDir, IReadOnlyList<HotkeyFailure> failures, MainActions a, Func<AppSettings, Action<Action>, UIElement>? advanced = null)
+    public MainWindow(AppSettings s, string? ffmpeg, string dataDir, IReadOnlyList<HotkeyFailure> failures, MainActions a, Func<AppSettings, Action<Action>, UIElement>? advanced = null, UpdateFlow? update = null)
     {
         _a = a;
         Title = "Hezb Clips"; Width = 1040; Height = 700; MinWidth = 760; MinHeight = 480;
@@ -54,6 +54,7 @@ public sealed class MainWindow : Window
 
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        if (update is not null) { var banner = new UpdateBanner(update) { Visibility = Visibility.Collapsed }; DockPanel.SetDock(banner, Dock.Top); root.Children.Add(banner); }
         DockPanel.SetDock(tools, Dock.Top); root.Children.Add(tools);
         _body.Margin = new Thickness(20, 0, 20, 16);
         root.Children.Add(_body);

@@ -56,6 +56,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\HezbClips.exe"; Tasks: deskto
 
 [Run]
 Filename: "{app}\HezbClips.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+; an update started by the app runs /SILENT: start the app again when setup is done (the entry above is skipped when silent)
+Filename: "{app}\HezbClips.exe"; Flags: nowait; Check: WizardSilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\tools"
