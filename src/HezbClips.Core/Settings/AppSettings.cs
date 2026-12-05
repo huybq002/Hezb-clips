@@ -45,8 +45,13 @@ public class AppSettings
     public WebcamCorner WebcamCorner { get; set; } = WebcamCorner.BottomRight;
     public WebcamSize WebcamSize { get; set; } = WebcamSize.Medium;
     public int LibraryRetentionDays { get; set; } = 0;
+    /// <summary>Empty = the official GitHub releases (resolved in code, see UpdateChecker.ResolveFeedUrl).</summary>
     public string UpdateFeedUrl { get; set; } = "";
     public bool AutoCheckUpdates { get; set; } = true;
+    /// <summary>When the last successful update check ran (UTC); the automatic check waits 24 h after it.</summary>
+    public DateTime LastUpdateCheck { get; set; }
+    /// <summary>The version the user chose "Bỏ qua bản này" for; no banner for it.</summary>
+    public string SkippedVersion { get; set; } = "";
     /// <summary>Local bridge the browser extension uses to send full-page screenshots (127.0.0.1 only, secret token).</summary>
     public bool BrowserBridgeEnabled { get; set; } = true;
     public string BrowserToken { get; set; } = "";

@@ -92,7 +92,7 @@ public class ToolsTests
         var dir = TmpDir();
         var path = await c.DownloadAsync(new UpdateInfo("2.0.0", "https://example.com/app.zip", "", hash), dir);
         Assert.True(File.Exists(path));
-        await Assert.ThrowsAsync<InvalidDataException>(() => c.DownloadAsync(new UpdateInfo("2.0.0", "https://example.com/app2.zip", "", "DEADBEEF"), dir));
+        await Assert.ThrowsAsync<InvalidDataException>(() => c.DownloadAsync(new UpdateInfo("2.0.0", "https://example.com/app2.zip", "", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"), dir));
         Assert.False(File.Exists(Path.Combine(dir, "app2.zip")));
         Directory.Delete(dir, true);
     }
