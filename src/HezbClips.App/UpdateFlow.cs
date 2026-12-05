@@ -10,9 +10,8 @@ using HezbClips.Core.Tools;
 
 namespace HezbClips.App;
 
-/// <summary>Update state and steps shared by the main-window banner, the tray and Settings > Nâng cao:
-/// check (GitHub releases), download with SHA-256 check, then hand over to the installer after the app exits.
-/// Nothing is installed without the user pressing "Cập nhật".</summary>
+/// <summary>Update state and steps for Settings > Nâng cao: silent check (GitHub releases), download with SHA-256 check,
+/// then hand over to the installer after the app exits. Nothing is installed without the user pressing "Cập nhật ngay".</summary>
 public sealed class UpdateFlow
 {
     /// <summary>Not /VERYSILENT: the user sees the installer's progress. The app is already gone, so the AppMutex does not block it.</summary>
@@ -20,16 +19,15 @@ public sealed class UpdateFlow
 
     readonly AppSettings _s;
     readonly Action _save;
-    readonly Func<bool> _recording, _windowShown;
-    readonly Action<string, string, Action?> _balloon;
-    readonly Action _showBanner, _exit;
+    readonly Func<bool> _recording;
+    readonly Action _exit;
     readonly HttpClient _http = NewHttp();
     readonly UpdateChecker _checker;
     CancellationTokenSource? _cts;
 
-    public UpdateFlow(AppSettings s, Action save, Func<bool> recording, Func<bool> windowShown, Action<string, string, Action?> balloon, Action showBanner, Action exit)
+    public UpdateFlow(AppSettings s, Action save, Func<bool> recording, Action exit)
     {
-        (_s, _save, _recording, _windowShown, _balloon, _showBanner, _exit) = (s, save, recording, windowShown, balloon, showBanner, exit);
+        (_s, _save, _recording, _exit) = (s, save, recording, exit);
         _checker = new UpdateChecker(_http);
     }
 
@@ -66,62 +64,40 @@ public sealed class UpdateFlow
     /// <summary>Delete installers an earlier update left behind.</summary>
     public void Cleanup() => UpdateChecker.CleanupDownloads(UpdatesDir);
 
-    /// <summary>Quiet check at start (throttle, recording and skip rules live in UpdateChecker.AutoCheckAsync).</summary>
-    public async Task AutoCheckAsync()
+    /// <summary>Silent check: at start (24 h throttle) or when Settings opens (1 h); failures show nothing.</summary>
+    public async Task CheckSilentAsync(TimeSpan? minAge = null)
     {
-        var info = await _checker.AutoCheckAsync(_s, Current, _recording(), DateTime.UtcNow, _save);
+        if (Busy) return;
+        var info = await _checker.AutoCheckAsync(_s, Current, _recording(), DateTime.UtcNow, _save, minAge);
         if (info is null) return;
-        Pending = info; Status = "";
-        Raise();
-        if (!_windowShown())
-            _balloon(Loc.T("Có bản cập nhật Hezb Clips"), Loc.T("Có bản {0}. Bấm để xem và cập nhật.", info.Version), _showBanner);
+        Pending = info; Raise();
     }
-
-    /// <summary>Manual check (Settings): always asks, and throws <see cref="UpdateCheckException"/> with a message for the user.</summary>
-    public async Task<UpdateInfo?> CheckAsync(string feedUrl)
-    {
-        var info = await _checker.CheckAsync(feedUrl, Current);
-        _s.LastUpdateCheck = DateTime.UtcNow; try { _save(); } catch (Exception) { }
-        Pending = info; Status = "";
-        Raise();
-        return info;
-    }
-
-    public void Skip()
-    {
-        if (Pending is null) return;
-        _s.SkippedVersion = Pending.Version;
-        try { _save(); } catch (Exception) { }
-        Pending = null; Raise();
-    }
-
-    public void Later() { Pending = null; Raise(); }
 
     public void Cancel() => _cts?.Cancel();
 
     /// <summary>Download and verify, then start the installer behind a short delay and exit the app so setup can replace the files.</summary>
-    public async Task InstallAsync(UpdateInfo info, IProgress<double>? extra = null)
+    public async Task InstallAsync(UpdateInfo info)
     {
         if (Busy) return;
-        if (_recording()) throw new InvalidOperationException(Loc.T("Đang quay, hãy cập nhật sau khi dừng quay."));
+        if (_recording()) { Status = Loc.T("Đang quay, hãy cập nhật sau khi dừng quay."); Raise(); return; }
         Busy = true; Progress = 0; Status = Loc.T("Đang tải…");
         _cts = new CancellationTokenSource();
         Raise();
         string setup;
         try
         {
-            var p = new Progress<double>(v => { Progress = v; extra?.Report(v); Raise(); });
+            var p = new Progress<double>(v => { Progress = v; Raise(); });
             var ct = _cts.Token;
             setup = await Task.Run(() => _checker.DownloadAsync(info, UpdatesDir, p, ct), ct);
         }
         catch (OperationCanceledException) { Busy = false; Status = Loc.T("Đã hủy tải."); Raise(); return; }
-        catch (Exception ex) { Busy = false; Status = Loc.T("Không cập nhật được: ") + ex.Message; Raise(); throw; }
+        catch (Exception ex) { Busy = false; Status = Loc.T("Không cập nhật được: ") + ex.Message; Raise(); return; }
         finally { _cts?.Dispose(); _cts = null; }
 
         if (_recording()) { Busy = false; Status = Loc.T("Đã tải xong. Đang quay nên chưa cài; bấm Cập nhật lại sau khi dừng quay."); Raise(); return; }
         Status = Loc.T("Đang mở trình cài đặt…"); Raise();
         try { Launch(setup); }
-        catch (Exception ex) { Busy = false; Status = Loc.T("Không cập nhật được: ") + ex.Message; Raise(); throw; }
+        catch (Exception ex) { Busy = false; Status = Loc.T("Không cập nhật được: ") + ex.Message; Raise(); return; }
         _exit();
     }
 

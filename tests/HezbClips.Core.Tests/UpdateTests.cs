@@ -161,14 +161,6 @@ public class UpdateTests
         Directory.Delete(dir, true);
     }
 
-    [Fact] public void Skipped_version_matches_with_or_without_v()
-    {
-        var s = new AppSettings { SkippedVersion = "v1.0.1" };
-        Assert.True(UpdatePolicy.IsSkipped(s, new UpdateInfo("1.0.1", Setup, "", Sha)));
-        Assert.False(UpdatePolicy.IsSkipped(s, new UpdateInfo("1.0.2", Setup, "", Sha)));
-        Assert.False(UpdatePolicy.IsSkipped(new AppSettings(), new UpdateInfo("1.0.1", Setup, "", Sha)));
-    }
-
     [Fact] public void Auto_check_is_throttled_to_24_hours()
     {
         var now = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -217,7 +209,7 @@ public class UpdateTests
     static Task<UpdateInfo?> Auto(UpdateChecker c, AppSettings? s = null, bool recording = false) =>
         c.AutoCheckAsync(s ?? new AppSettings(), V100, recording, DateTime.UtcNow, () => { });
 
-    [Fact] public async Task Auto_check_reports_update_stamps_time_and_honours_skip()
+    [Fact] public async Task Auto_check_reports_update_and_stamps_time()
     {
         var (c, h) = Checker(_ => Text(Release(assets: SetupAsset())));
         var s = new AppSettings();
@@ -226,11 +218,14 @@ public class UpdateTests
         Assert.Equal(now, s.LastUpdateCheck);
         Assert.Null(await c.AutoCheckAsync(s, V100, false, now.AddHours(1), () => { }));      // throttled
         Assert.Single(h.Seen);
-        s.SkippedVersion = "1.0.1";
-        Assert.Null(await c.AutoCheckAsync(s, V100, false, now.AddHours(25), () => { }));     // skipped, but the check ran
+        Assert.NotNull(await c.AutoCheckAsync(s, V100, false, now.AddHours(25), () => { })); // due again after 24 h
         Assert.Equal(2, h.Seen.Count);
+        Assert.NotNull(await c.AutoCheckAsync(s, V100, false, now.AddHours(26), () => { }, UpdatePolicy.SettingsInterval)); // Settings: 1 h is enough
+        Assert.Equal(3, h.Seen.Count);
+        Assert.Null(await c.AutoCheckAsync(s, V100, false, now.AddHours(26).AddMinutes(30), () => { }, UpdatePolicy.SettingsInterval));
+        Assert.Equal(3, h.Seen.Count);
         Assert.Null(await c.AutoCheckAsync(new AppSettings(), V100, recording: true, now, () => { }));
-        Assert.Equal(2, h.Seen.Count);
+        Assert.Equal(3, h.Seen.Count);
     }
 
     [Fact] public async Task Failed_auto_check_does_not_stamp_the_time()

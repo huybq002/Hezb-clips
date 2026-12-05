@@ -17,17 +17,12 @@ public class UpdateCheckException(string message, Exception? inner = null) : Exc
 public static class UpdatePolicy
 {
     public static readonly TimeSpan AutoInterval = TimeSpan.FromHours(24);
+    /// <summary>Opening Settings re-checks when the last check is older than this.</summary>
+    public static readonly TimeSpan SettingsInterval = TimeSpan.FromHours(1);
 
-    /// <summary>The automatic check at start: switched on, not while recording, at most once per 24 h.</summary>
-    public static bool ShouldAutoCheck(AppSettings s, DateTime utcNow, bool recording) =>
-        s.AutoCheckUpdates && !recording && (s.LastUpdateCheck > utcNow || utcNow - s.LastUpdateCheck >= AutoInterval);
-
-    public static bool IsSkipped(AppSettings s, UpdateInfo info)
-    {
-        if (string.IsNullOrWhiteSpace(s.SkippedVersion)) return false;
-        var a = UpdateChecker.ParseVersion(s.SkippedVersion); var b = UpdateChecker.ParseVersion(info.Version);
-        return a is not null && a == b;
-    }
+    /// <summary>A silent check is due: switched on, not while recording, and the last check is at least `minAge` old (24 h at start, 1 h when Settings opens).</summary>
+    public static bool ShouldAutoCheck(AppSettings s, DateTime utcNow, bool recording, TimeSpan? minAge = null) =>
+        s.AutoCheckUpdates && !recording && (s.LastUpdateCheck > utcNow || utcNow - s.LastUpdateCheck >= (minAge ?? AutoInterval));
 }
 
 public class UpdateChecker(HttpClient http)
@@ -73,17 +68,19 @@ public class UpdateChecker(HttpClient http)
         return IsGitHubFeed(feedUrl) ? await CheckGitHubAsync(u, current, ct) : await CheckJsonFeedAsync(u, current, ct);
     }
 
-    /// <summary>The automatic check at start: honours the 24 h throttle, the recording rule and the skipped version, stamps
+    /// <summary>The silent check: honours the throttle (`minAge`, 24 h by default) and the recording rule, stamps
     /// LastUpdateCheck after an answer, and swallows every failure (offline, rate limit, bad answer) as "nothing to report".</summary>
-    public async Task<UpdateInfo?> AutoCheckAsync(AppSettings s, Version current, bool recording, DateTime utcNow, Action save, CancellationToken ct = default)
+    public async Task<UpdateInfo?> AutoCheckAsync(AppSettings s, Version current, bool recording, DateTime utcNow, Action save, TimeSpan? minAge = null, CancellationToken ct = default)
     {
-        if (!UpdatePolicy.ShouldAutoCheck(s, utcNow, recording)) return null;
-        UpdateInfo? info;
-        try { info = await CheckAsync(s.UpdateFeedUrl, current, ct); }
-        catch (Exception) when (!ct.IsCancellationRequested) { return null; } // only an answer counts as checked, so offline starts retry
-        s.LastUpdateCheck = utcNow;
-        try { save(); } catch (Exception) { }
-        return info is not null && !UpdatePolicy.IsSkipped(s, info) ? info : null;
+        if (!UpdatePolicy.ShouldAutoCheck(s, utcNow, recording, minAge)) return null;
+        try
+        {
+            var info = await CheckAsync(s.UpdateFeedUrl, current, ct);
+            s.LastUpdateCheck = utcNow; // only an answer counts as checked, so offline starts retry
+            try { save(); } catch (Exception) { }
+            return info;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return null; }
     }
 
     async Task<UpdateInfo?> CheckJsonFeedAsync(Uri u, Version current, CancellationToken ct)

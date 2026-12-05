@@ -26,10 +26,11 @@ public sealed class MainWindow : Window
     readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 10, 0) };
     readonly WrapPanel _tools = new() { Margin = new Thickness(20, 0, 20, 10) };
     readonly MainActions _a;
+    readonly Action? _settingsOpened;
 
-    public MainWindow(AppSettings s, string? ffmpeg, string dataDir, IReadOnlyList<HotkeyFailure> failures, MainActions a, Func<AppSettings, Action<Action>, UIElement>? advanced = null, UpdateFlow? update = null)
+    public MainWindow(AppSettings s, string? ffmpeg, string dataDir, IReadOnlyList<HotkeyFailure> failures, MainActions a, Func<AppSettings, Action<Action>, UIElement>? advanced = null, Action? settingsOpened = null)
     {
-        _a = a;
+        _a = a; _settingsOpened = settingsOpened;
         Title = "Hezb Clips"; Width = 1040; Height = 700; MinWidth = 760; MinHeight = 480;
         Icon = Ui.Logo("logo-light.png", 64); Background = Ui.Brush("Bg"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _library = new LibraryView(s.OutputDir, ffmpeg, dataDir, a.Edit, a.PinFile);
@@ -54,7 +55,6 @@ public sealed class MainWindow : Window
 
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        if (update is not null) { var banner = new UpdateBanner(update) { Visibility = Visibility.Collapsed }; DockPanel.SetDock(banner, Dock.Top); root.Children.Add(banner); }
         DockPanel.SetDock(tools, Dock.Top); root.Children.Add(tools);
         _body.Margin = new Thickness(20, 0, 20, 16);
         root.Children.Add(_body);
@@ -116,6 +116,7 @@ public sealed class MainWindow : Window
     {
         _inSettings = true; _body.Content = _settings; _gear.Content = Ui.Glyph("\uE711", 14); _gear.ToolTip = Loc.T("Đóng cài đặt (Esc)");
         if (section is not null) _settings.ShowSection(section);
+        _settingsOpened?.Invoke();
     }
 
     public void RefreshLibrary() => _library.Reload();

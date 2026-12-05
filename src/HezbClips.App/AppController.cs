@@ -82,10 +82,9 @@ public sealed class AppController : IDisposable
         if (_failures.Count > 0)
             _tray.Balloon(Loc.T("Phím tắt bị chiếm"), string.Join(", ", _failures.Select(f => f.Combo)) + Loc.T(". Bấm để đổi trong Cài đặt."), OpenSettings);
         CleanupLibrary();
-        _update = new UpdateFlow(_s, SaveSettingsQuietly, () => _recording, () => _main?.IsVisible == true,
-            (title, text, click) => _tray?.Balloon(title, text, click), ShowUpdateBanner, () => _app.Shutdown());
+        _update = new UpdateFlow(_s, SaveSettingsQuietly, () => _recording, () => _app.Shutdown());
         _update.Cleanup();
-        _ = _update.AutoCheckAsync();
+        _ = _update.CheckSilentAsync();
         if (showMain) OpenLibrary();
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
@@ -612,10 +611,9 @@ public sealed class AppController : IDisposable
                 Redetect: () => { if (_ffmpeg is not null) DetectHardware(force: true); },
                 Theme: ThemeManager.Apply),
                 advanced: (st, onApply) => AdvancedPage.Build(st, onApply, new AdvancedHost(
-                    EsrganPath: () => _esrgan, InstallEsrgan: InstallEsrganAsync, CheckUpdate: _update!.CheckAsync,
-                    InstallUpdate: (info, progress) => _update!.InstallAsync(info, progress), CurrentVersion: _update!.Current.ToString(3),
+                    EsrganPath: () => _esrgan, InstallEsrgan: InstallEsrganAsync, Update: _update!,
                     BridgeStatus: () => _bridge?.Status ?? Loc.T("Đang tắt"), ExtensionDir: Path.Combine(AppContext.BaseDirectory, "browser-extension"))),
-                update: _update);
+                settingsOpened: () => _ = _update!.CheckSilentAsync(HezbClips.Core.Tools.UpdatePolicy.SettingsInterval));
             _main.Closed += (_, _) => _main = null;
         }
         if (!_main.IsVisible) _main.Show();
@@ -680,9 +678,6 @@ public sealed class AppController : IDisposable
     UpdateFlow? _update;
 
     void SaveSettingsQuietly() { try { _store.Save(_s); } catch (Exception) { } }
-
-    /// <summary>Show the update banner: open the main window (the banner reads the pending update from the flow).</summary>
-    void ShowUpdateBanner() => OpenLibrary();
 
     bool _scrolling, _scrollCancel;
 

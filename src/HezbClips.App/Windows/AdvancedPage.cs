@@ -14,9 +14,7 @@ namespace HezbClips.App.Windows;
 public sealed record AdvancedHost(
     Func<string?> EsrganPath,
     Func<IProgress<double>, Task> InstallEsrgan,
-    Func<string, Task<UpdateInfo?>> CheckUpdate,
-    Func<UpdateInfo, IProgress<double>, Task> InstallUpdate,
-    string CurrentVersion,
+    UpdateFlow Update,
     Func<string> BridgeStatus,
     string ExtensionDir);
 
@@ -34,6 +32,33 @@ public static class AdvancedPage
         };
         p.Children.Add(T(Loc.T("Nâng cao"), 20, bold: true));
         p.Children.Add(T(Loc.T("Công cụ tùy chọn và cập nhật ứng dụng."), 12, dim: true, top: 2));
+
+        // ---- updates: version text, and one button only while a newer version exists ----
+        var flow = host.Update;
+        p.Children.Add(T(Loc.T("Cập nhật"), 15, bold: true, top: 22));
+        var version = T(Loc.T("Phiên bản {0}", flow.Current.ToString(3)), 13, top: 8);
+        var auto = new CheckBox { Content = Loc.T("Tự kiểm tra cập nhật"), IsChecked = s.AutoCheckUpdates, Margin = new Thickness(0, 8, 0, 0) };
+        // nothing here touches the settings until "Lưu thay đổi"
+        onApply(() => s.AutoCheckUpdates = auto.IsChecked == true);
+        var update = new Button { Content = Loc.T("Cập nhật ngay"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7), Style = Ui.Style("PrimaryButton"), Visibility = Visibility.Collapsed };
+        var dlBar = new ProgressBar { Height = 6, Maximum = 1, MinWidth = 200, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var cancel = new Button { Content = Loc.T("Hủy"), Padding = new Thickness(10, 3, 10, 3) };
+        var downloading = new DockPanel { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        DockPanel.SetDock(cancel, Dock.Right); downloading.Children.Add(cancel); downloading.Children.Add(dlBar);
+        var status = T("", 12, dim: true, top: 6);
+        p.Children.Add(version); p.Children.Add(auto); p.Children.Add(update); p.Children.Add(downloading); p.Children.Add(status);
+        void Refresh()
+        {
+            update.Visibility = flow.Pending is not null && !flow.Busy ? Visibility.Visible : Visibility.Collapsed;
+            update.IsEnabled = !flow.Recording;
+            downloading.Visibility = flow.Busy ? Visibility.Visible : Visibility.Collapsed; dlBar.Value = flow.Progress;
+            status.Text = flow.Recording && flow.Pending is not null ? Loc.T("Đang quay, hãy cập nhật sau khi dừng quay.") : flow.Status;
+            status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        update.Click += async (_, _) => { if (flow.Pending is { } info) await flow.InstallAsync(info); };
+        cancel.Click += (_, _) => flow.Cancel();
+        p.Loaded += (_, _) => { flow.Changed += Refresh; Refresh(); };
+        p.Unloaded += (_, _) => flow.Changed -= Refresh;
 
         // ---- AI upscaler ----
         p.Children.Add(T(Loc.T("Upscale bằng AI (Real-ESRGAN)"), 15, bold: true, top: 22));
@@ -89,54 +114,6 @@ public static class AdvancedPage
         };
         p.Children.Add(openExt);
         p.Children.Add(T(Loc.T("Cài đặt (làm một lần):\n1. Mở chrome://extensions (hoặc edge://extensions), bật Chế độ nhà phát triển.\n2. Bấm \"Tải tiện ích đã giải nén\" rồi chọn thư mục vừa mở.\n3. Mở Tùy chọn của tiện ích, dán token ở trên, bấm Lưu.\n4. Vào trang cần chụp, bấm biểu tượng tiện ích hoặc Alt+Shift+H. Trình duyệt sẽ hiện thanh \"đang gỡ lỗi\" trong lúc chụp, đó là bình thường."), 12, dim: true, top: 10));
-
-        // ---- updates ----
-        p.Children.Add(T(Loc.T("Cập nhật"), 15, bold: true, top: 28));
-        p.Children.Add(T(Loc.T("Phiên bản hiện tại: {0}", host.CurrentVersion), 13, top: 8));
-        p.Children.Add(T(Loc.T("Địa chỉ feed cập nhật (https)"), 12, dim: true, top: 12));
-        var feed = new TextBox { Text = s.UpdateFeedUrl, Margin = new Thickness(0, 4, 0, 0) };
-        var feedHint = T(UpdateChecker.GitHubLatestUrl, 13, dim: true); // placeholder: shown while the box is empty (empty = official GitHub releases)
-        feedHint.IsHitTestVisible = false; feedHint.Margin = new Thickness(6, 0, 0, 0); feedHint.VerticalAlignment = VerticalAlignment.Center;
-        feedHint.Visibility = feed.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        feed.TextChanged += (_, _) => feedHint.Visibility = feed.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var feedBox = new Grid(); feedBox.Children.Add(feed); feedBox.Children.Add(feedHint);
-        p.Children.Add(feedBox);
-        p.Children.Add(T(Loc.T("Để trống để dùng bản phát hành chính thức trên GitHub. Feed tùy chọn là một file JSON dạng {\"version\":\"1.2.0\",\"url\":\"https://…/HezbClips-Setup.exe\",\"notes\":\"…\",\"sha256\":\"bắt buộc để cài\"}. Nhớ bấm \"Lưu thay đổi\" để giữ địa chỉ."), 12, dim: true, top: 6));
-
-        var auto = new CheckBox { Content = Loc.T("Tự kiểm tra khi mở ứng dụng"), IsChecked = s.AutoCheckUpdates, Margin = new Thickness(0, 10, 0, 0) };
-        p.Children.Add(auto);
-        // nothing here touches the settings until "Lưu thay đổi"
-        onApply(() => { s.UpdateFeedUrl = feed.Text.Trim(); s.AutoCheckUpdates = auto.IsChecked == true; });
-        var status = T("", 13, top: 10);
-        var check = new Button { Content = Loc.T("Kiểm tra cập nhật"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7) };
-        var download = new Button { Content = Loc.T("Cập nhật"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 7, 14, 7), Style = Ui.Style("PrimaryButton"), Visibility = Visibility.Collapsed };
-        var dlBar = new ProgressBar { Height = 6, Maximum = 1, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
-        UpdateInfo? found = null;
-        check.Click += async (_, _) =>
-        {
-            check.IsEnabled = false; download.Visibility = Visibility.Collapsed; status.Text = Loc.T("Đang kiểm tra…");
-            try
-            {
-                found = await host.CheckUpdate(feed.Text.Trim());
-                if (found is null) status.Text = Loc.T("✓ Bạn đang dùng bản mới nhất.");
-                else { status.Text = Loc.T("Có bản mới {0}. {1}", found.Version, found.Notes); download.Content = Loc.T("Cập nhật lên bản {0}", found.Version); download.Visibility = Visibility.Visible; }
-            }
-            catch (Exception ex) { status.Text = Loc.T("Không kiểm tra được: ") + ex.Message; }
-            finally { check.IsEnabled = true; }
-        };
-        download.Click += async (_, _) =>
-        {
-            if (found is null) return;
-            download.IsEnabled = false; check.IsEnabled = false; dlBar.Visibility = Visibility.Visible; dlBar.Value = 0; status.Text = Loc.T("Đang tải…");
-            try
-            {
-                // downloads, checks the SHA-256, then exits the app and lets the installer take over
-                await host.InstallUpdate(found, new Progress<double>(v => dlBar.Value = v));
-            }
-            catch (Exception ex) { status.Text = Loc.T("Không cập nhật được: ") + ex.Message; }
-            finally { download.IsEnabled = true; check.IsEnabled = true; dlBar.Visibility = Visibility.Collapsed; }
-        };
-        p.Children.Add(check); p.Children.Add(status); p.Children.Add(download); p.Children.Add(dlBar);
         return p;
     }
 }
