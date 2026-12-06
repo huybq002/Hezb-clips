@@ -53,4 +53,30 @@ public class OcrTextCleanerTests
         var text = OcrTextCleaner.Clean(new[] { W("Dòng một"), W("| _ |"), W("Dòng hai") }, "\n");
         Assert.Equal("Dòng một\nDòng hai", text);
     }
+
+    [Fact] public void Keeps_cjk_punctuation_and_joins_cjk_without_spaces()
+    {
+        Assert.Equal("你好，世界。截图工具很好用", OcrTextCleaner.CleanLine(W("你好 ， 世界 。 截图 工具 很好用")));
+        Assert.Equal("「こんにちは」、世界。", OcrTextCleaner.CleanLine(W("「こんにちは」 、 世界 。")));
+        Assert.Equal("（测试）！", OcrTextCleaner.CleanLine(W("（测试） ！")));
+        Assert.Equal("你好，世界", OcrTextCleaner.CleanLine(new[] { "你 好，", "世 界" })); // spaces inside a word too
+    }
+
+    [Fact] public void Mixed_latin_and_cjk_keeps_spaces_around_latin_words()
+    {
+        Assert.Equal("打开 Hezb Clips 工具", OcrTextCleaner.CleanLine(W("打开 Hezb Clips 工具")));
+        Assert.Equal("共 12 个文件", OcrTextCleaner.CleanLine(W("共 12 个 文件")));
+    }
+
+    [Fact] public void Korean_words_keep_their_spaces()
+    {
+        Assert.Equal("안녕하세요, 세계. 화면 캡처 도구가", OcrTextCleaner.CleanLine(W("안녕하세요, 세계. 화면 캡처 도구가")));
+    }
+
+    [Fact] public void A_single_han_or_kana_character_is_not_noise()
+    {
+        Assert.Equal("水", OcrTextCleaner.CleanLine(W("水")));
+        Assert.Equal("あ", OcrTextCleaner.CleanLine(W("あ")));
+        Assert.Equal("", OcrTextCleaner.CleanLine(W("x")));
+    }
 }

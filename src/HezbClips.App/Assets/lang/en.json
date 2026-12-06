@@ -491,5 +491,18 @@
   "Đã hủy.": "Cancelled.",
   "Không tạo được PDF: ": "Could not create the PDF: ",
   "\ue8a5 Thêm vào PDF": "\ue8a5 Add to PDF",
-  "\ue73e Đã thêm": "\ue73e Added"
+  "\ue73e Đã thêm": "\ue73e Added",
+  "Khóa API không đúng hoặc không có quyền (lỗi {0}). Kiểm tra lại khóa trong Cài đặt > Ảnh > Dịch.": "The API key is wrong or not allowed (error {0}). Check the key in Settings > Image > Translate.",
+  "Dịch quá nhiều lần liên tiếp hoặc hết hạn mức tạm thời (lỗi 429). Thử lại sau ít phút.": "Too many requests or the quota is temporarily used up (error 429). Try again in a few minutes.",
+  "Đã hết hạn mức ký tự của DeepL (lỗi 456). Chờ sang kỳ mới hoặc nâng gói.": "The DeepL character quota is used up (error 456). Wait for the next period or upgrade the plan.",
+  "Dịch vụ từ chối yêu cầu (lỗi {0}).": "The service rejected the request (error {0}).",
+  "Không tìm thấy dịch vụ ở địa chỉ này (lỗi 404). Kiểm tra địa chỉ máy chủ.": "No translation service at this address (error 404). Check the server address.",
+  "Dịch vụ dịch báo lỗi {0}.": "The translation service reported error {0}.",
+  "Không kết nối được tới dịch vụ dịch. Kiểm tra mạng hoặc địa chỉ máy chủ.": "Could not reach the translation service. Check your network or the server address.",
+  "Dịch vụ không trả lời trong 15 giây.": "The service did not answer within 15 seconds.",
+  "Dịch vụ trả về dữ liệu không đọc được.": "The service returned data that could not be read.",
+  "Chưa nhập khóa API.": "No API key entered.",
+  "Địa chỉ máy chủ không hợp lệ. Dùng https, hoặc http chỉ cho máy này và mạng nội bộ.": "Invalid server address. Use https, or http only for this PC and private networks.",
+  "Tiếng Việt": "Vietnamese",
+  "English": "English"
 }

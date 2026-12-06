@@ -69,4 +69,18 @@ public class AppSettings
     public bool StartWithWindows { get; set; } = false;
     /// <summary>UI language: "auto" (Vietnamese when Windows is Vietnamese, else English), "vi" or "en". Missing in older files = "auto".</summary>
     public string Language { get; set; } = "auto";
+    /// <summary>OCR languages, Tesseract codes joined by "+" (see OcrData.All); at least one. The "Copy chữ" bar remembers its last choice in <see cref="OcrPickLanguages"/>.</summary>
+    public string OcrLanguages { get; set; } = "vie+eng";
+    public string OcrPickLanguages { get; set; } = "";
+    /// <summary>Opt-in online translation of copied text (off by default: it sends the text to an outside service).</summary>
+    public bool TranslateEnabled { get; set; }
+    /// <summary>"deepl" or "libre" (a LibreTranslate server at <see cref="TranslateUrl"/>).</summary>
+    public string TranslateProvider { get; set; } = "deepl";
+    public string TranslateUrl { get; set; } = "";
+    /// <summary>API key encrypted with Windows DPAPI (current user), base64. Never stored or logged in plain text.</summary>
+    public string TranslateKeyProtected { get; set; } = "";
+    /// <summary>Two-letter target language code (vi, en, zh, ja, ko, fr, de, es, ru, th).</summary>
+    public string TranslateTarget { get; set; } = "vi";
+    /// <summary>Id of the service the user chose "Luôn đồng ý" for ("" = ask every time; see TranslateConfig.ServiceId).</summary>
+    public string TranslateConsent { get; set; } = "";
 }

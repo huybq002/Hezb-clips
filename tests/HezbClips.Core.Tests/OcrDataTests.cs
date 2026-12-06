@@ -83,4 +83,76 @@ public class OcrDataTests
         Assert.True(OcrData.VerifySha256(p, Hex([5, 6]).ToUpperInvariant()));
         Assert.False(OcrData.VerifySha256(p, Hex([5, 7])));
     }
+
+    [Fact] public void Manifest_every_language_has_size_hash_unique_file_and_pinned_url()
+    {
+        Assert.Equal(new[] { "vie", "eng", "chi_sim", "chi_tra", "jpn", "kor" }, OcrData.All.Select(l => l.Code));
+        Assert.Equal(OcrData.All.Count, OcrData.All.Select(l => l.File).Distinct().Count());
+        Assert.Equal(OcrData.All.Count, OcrData.All.Select(l => l.Sha256).Distinct().Count());
+        foreach (var l in OcrData.All)
+        {
+            Assert.Equal(l.Code + ".traineddata", l.File);
+            Assert.InRange(l.Size, 500_000, 5_000_000);
+            Assert.Matches("^[0-9a-f]{64}$", l.Sha256);
+            Assert.Equal("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/" + l.File, l.ToDataFile().Url);
+            Assert.False(string.IsNullOrWhiteSpace(l.DisplayName));
+        }
+    }
+
+    [Fact] public void Default_combination_is_vie_eng_and_Files_matches_it()
+    {
+        Assert.Equal("vie+eng", OcrData.DefaultLanguages);
+        Assert.Equal(new[] { "vie.traineddata", "eng.traineddata" }, OcrData.Files.Select(f => f.Name));
+        Assert.Equal("vie+eng", OcrData.Normalize(null));
+        Assert.Equal("vie+eng", OcrData.Normalize("  "));
+        Assert.Equal("vie+eng", OcrData.Normalize("xx+yy")); // nothing known = default
+    }
+
+    [Fact] public void Parse_reads_plus_joined_strings_in_manifest_order()
+    {
+        Assert.Equal(new[] { "vie", "eng", "jpn" }, OcrData.Parse("vie+eng+jpn").Select(l => l.Code));
+        Assert.Equal("vie+eng+jpn", OcrData.Normalize("jpn+eng+vie+jpn"));
+        Assert.Equal("eng+kor", OcrData.Normalize("kor+bogus+ENG"));
+        Assert.Equal(new[] { "jpn.traineddata", "eng.traineddata" }.OrderBy(x => x), OcrData.FilesFor("jpn+eng").Select(f => f.Name).OrderBy(x => x));
+        Assert.Equal("chi_sim+chi_tra", OcrData.Join(new[] { "chi_tra", "chi_sim" }));
+    }
+
+    [Fact] public void SeedFrom_copies_only_matching_files_from_other_folders()
+    {
+        byte[] a = [1, 2, 3], b = [4, 5];
+        var files = Pinned(a, b);
+        var app = TmpDir(); var user = TmpDir();
+        File.WriteAllBytes(Path.Combine(app, "vie.traineddata"), a);
+        File.WriteAllBytes(Path.Combine(app, "eng.traineddata"), [9, 9]); // wrong content: must not be copied
+        OcrData.SeedFrom(user, [app, user], files);
+        Assert.Equal(a, File.ReadAllBytes(Path.Combine(user, "vie.traineddata")));
+        Assert.False(File.Exists(Path.Combine(user, "eng.traineddata")));
+        Assert.Empty(Directory.GetFiles(user, "*.tmp"));
+    }
+
+    [Fact] public void Pick_bar_options_start_with_default_then_single_languages()
+    {
+        var o = OcrLanguageChoice.Options("vie+eng+jpn");
+        Assert.Equal("vie+eng+jpn", o[0].Spec);
+        Assert.Equal(new[] { "vie+eng+jpn", "vie", "eng", "chi_sim", "chi_tra", "jpn", "kor" }, o.Select(x => x.Spec));
+        var single = OcrLanguageChoice.Options("jpn");
+        Assert.Equal(6, single.Count); // "jpn" is not listed twice
+        Assert.Equal("jpn", single[0].Spec);
+    }
+
+    [Fact] public void Pick_bar_remembers_last_choice_only_while_valid()
+    {
+        Assert.Equal("kor", OcrLanguageChoice.Resolve("kor", "vie+eng"));
+        Assert.Equal("vie+eng", OcrLanguageChoice.Resolve("", "vie+eng"));
+        Assert.Equal("vie+eng", OcrLanguageChoice.Resolve("chi_sim+kor", "vie+eng")); // a combination that is no longer offered
+        Assert.Equal("vie+eng", OcrLanguageChoice.Resolve(null, null));
+    }
+
+    [Fact] public void Settings_toggle_keeps_at_least_one_language()
+    {
+        Assert.True(OcrLanguageChoice.TryToggle("vie+eng", "jpn", true, out var r1)); Assert.Equal("vie+eng+jpn", r1);
+        Assert.True(OcrLanguageChoice.TryToggle(r1, "eng", false, out var r2)); Assert.Equal("vie+jpn", r2);
+        Assert.True(OcrLanguageChoice.TryToggle("vie", "jpn", false, out var r3)); Assert.Equal("vie", r3);
+        Assert.False(OcrLanguageChoice.TryToggle("vie", "vie", false, out var r4)); Assert.Equal("vie", r4);
+    }
 }
