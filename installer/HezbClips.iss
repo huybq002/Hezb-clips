@@ -2,7 +2,7 @@
 ; ffmpeg is not bundled (about 100 MB, GPL build): the installer downloads a pinned release and checks its SHA-256.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 #define AppName "Hezb Clips"
 #define FfmpegVersion "8.1.1"

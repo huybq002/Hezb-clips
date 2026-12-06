@@ -6,6 +6,7 @@
 - Quay video (1080p / 2K / 4K), GIF, âm thanh hệ thống và mic, vòng tròn click, hiện phím bấm, webcam (tròn / bo góc / 16:9, chọn góc và kích thước).
 - Trình chỉnh sửa ảnh: bút, mũi tên, hình, chữ, số, làm mờ, cắt, hoàn tác nhiều bước, copy chữ trong ảnh (OCR tiếng Việt, tiếng Anh, tiếng Trung, Nhật, Hàn; dịch trực tuyến tùy chọn, tắt mặc định), che thông tin nhạy cảm.
 - Thư viện có tìm kiếm, gắn sao, thẻ.
+- Quay một cửa sổ cụ thể: nhấn Ctrl+Alt+R rồi nhấn W và chọn cửa sổ; video vẫn theo cửa sổ khi bạn kéo nó đi hoặc có cửa sổ khác che lên (hiệu ứng click, phím và webcam chưa hỗ trợ ở chế độ này).
 - Quay: biểu tượng khay đổi màu khi đang quay và hiện thời gian, tự dừng sau một khoảng thời gian, tự tạm dừng khi không thao tác, cảnh báo khi máy không theo kịp.
 - Công cụ trên màn hình: chọn màu (HEX / RGB / HSL) và thước đo pixel.
 - Xuất nhiều ảnh thành một file PDF (chọn nhiều ảnh trong thư viện, hoặc gom ảnh vừa chụp qua nút "Thêm vào PDF").
