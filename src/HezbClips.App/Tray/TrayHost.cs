@@ -12,7 +12,7 @@ public enum TrayState { Normal, Recording, Paused }
 public sealed class TrayHost : IDisposable
 {
     readonly NotifyIcon _icon;
-    readonly ToolStripMenuItem _record, _recent = new(Loc.T("Màu gần đây"));
+    readonly ToolStripMenuItem _record, _recent = new(Loc.T("Màu gần đây")), _pdf = new() { Visible = false };
     readonly System.Collections.Generic.List<Image> _swatches = new();
     // the normal icon plus two copies with a dot in the corner, built once and reused (no handles are created per second)
     readonly Icon _normal, _recIcon, _pausedIcon;
@@ -24,6 +24,7 @@ public sealed class TrayHost : IDisposable
         var menu = new ContextMenuStrip();
         foreach (var (text, click) in items) menu.Items.Add(text, null, (_, _) => click());
         menu.Items.Add(_recent);
+        menu.Items.Add(_pdf);
         _record = new ToolStripMenuItem(Loc.T("Quay màn hình"), null, (_, _) => toggleRecord());
         menu.Items.Add(_record);
         menu.Items.Add(new ToolStripSeparator());
@@ -98,6 +99,16 @@ public sealed class TrayHost : IDisposable
             _recent.DropDownItems.Add(new ToolStripMenuItem(HezbClips.Core.Tools.ColorFormats.Format(c, format), bmp, (_, _) => click(h)));
         }
         _recent.Enabled = _recent.DropDownItems.Count > 0;
+    }
+
+    /// <summary>"Tài liệu PDF ({0} ảnh)" submenu (create / clear); hidden while the cart is empty.</summary>
+    public void SetPdfCart(int count, Action create, Action clear)
+    {
+        _pdf.DropDownItems.Clear();
+        _pdf.Text = Loc.T("Tài liệu PDF ({0} ảnh)", count);
+        _pdf.DropDownItems.Add(Loc.T("Tạo PDF…"), null, (_, _) => create());
+        _pdf.DropDownItems.Add(Loc.T("Xoá danh sách"), null, (_, _) => clear());
+        _pdf.Visible = count > 0;
     }
 
     public void SetRecording(bool on) => _record.Text = on ? Loc.T("Dừng quay") : Loc.T("Quay màn hình");

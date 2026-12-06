@@ -24,7 +24,7 @@ public sealed class PostCapturePopup : Window
     readonly bool _video;
 
     /// <param name="trim">Called with (path, from, to); returns the trimmed file path.</param>
-    public PostCapturePopup(string path, bool isVideo, string? note, Func<string, TimeSpan, TimeSpan, System.Threading.Tasks.Task<string?>> trim, Action<string>? edit = null)
+    public PostCapturePopup(string path, bool isVideo, string? note, Func<string, TimeSpan, TimeSpan, System.Threading.Tasks.Task<string?>> trim, Action<string>? edit = null, Func<string, bool>? addToPdf = null)
     {
         _path = path; _video = isVideo;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false;
@@ -45,6 +45,16 @@ public sealed class PostCapturePopup : Window
             catch (Exception ex) { ShowNote(Loc.T("Không xóa được: ") + ex.Message); }
         });
         if (!isVideo && edit is not null && Path.GetExtension(path).ToLowerInvariant() != ".gif") B(Loc.T("\uE70F Sửa"), () => { edit(_path); Close(); });
+        // add this image to the running "PDF cart" (tray: Tài liệu PDF); webp/png/jpg only, not GIF
+        if (!isVideo && addToPdf is not null && Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp")
+        {
+            Button? pdfBtn = null;
+            pdfBtn = B(Loc.T("\uE8A5 Thêm vào PDF"), () =>
+            {
+                if (!addToPdf(_path)) return;
+                pdfBtn!.Content = Ui.Content(Loc.T("\uE73E Đã thêm")); pdfBtn.IsEnabled = false;
+            });
+        }
         if (isVideo) B(Loc.T("\uE7A8 Cắt"), () => _trimPanel.Visibility = Visibility.Visible);
 
         var apply = new Button { Content = Loc.T("Cắt ngay"), Padding = new Thickness(10, 5, 10, 5), Style = Ui.Style("PrimaryButton") };

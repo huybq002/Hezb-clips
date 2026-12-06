@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using HezbClips.Core.Documents;
 using HezbClips.Core.Output;
 using Microsoft.VisualBasic.FileIO;
 using HezbClips.Core.Localization;
@@ -16,7 +17,8 @@ using HezbClips.Core.Localization;
 namespace HezbClips.App.Windows;
 
 /// <summary>Gallery of everything captured: images, videos, GIFs. Click a card to open it;
-/// card buttons: open, show in folder, copy, edit (images), delete (recycle bin).</summary>
+/// card buttons: open, show in folder, copy, edit (images), delete (recycle bin). Ctrl+click / Shift+click select several cards
+/// (selection bar: export to PDF, delete, clear).</summary>
 public sealed class LibraryView : DockPanel
 {
     readonly string _thumbCache;
@@ -43,6 +45,11 @@ public sealed class LibraryView : DockPanel
     readonly List<ToggleButton> _chips = new();
     MediaKind? _filter;
     int _version;
+    // multi-selection: model + the live card visuals (rebuilt together with the cards)
+    readonly SelectionModel _sel = new();
+    readonly Dictionary<string, (Border Card, Border Check)> _cards = new(StringComparer.OrdinalIgnoreCase);
+    readonly Border _selBar = new() { Background = Ui.Brush("Surface"), BorderBrush = Ui.Brush("Border"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    readonly TextBlock _selText = new() { Foreground = Ui.Brush("Text"), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
 
     string _dirValue;
     string _dir => _dirValue;
@@ -94,7 +101,10 @@ public sealed class LibraryView : DockPanel
         };
         body.Children.Add(_scroll);
         body.Children.Add(_empty);
-        SetDock(bar, Dock.Top); Children.Add(bar); Children.Add(body);
+        BuildSelectionBar();
+        Focusable = true;
+        PreviewKeyDown += OnKey;
+        SetDock(bar, Dock.Top); Children.Add(bar); SetDock(_selBar, Dock.Bottom); Children.Add(_selBar); Children.Add(body);
         Loaded += (_, _) => { Watch(); Reload(); };
         Unloaded += (_, _) => { _watcher?.Dispose(); _watcher = null; };
     }
@@ -142,9 +152,10 @@ public sealed class LibraryView : DockPanel
         _shown = LibraryQuery.Filter(_all, _meta, _search.Text, _starOnly, _filter).ToList();
         _summary.Text = _shown.Count == _all.Count ? Loc.T("{0} mục · {1}", _all.Count, FormatSize(_all.Sum(i => i.Size))) : Loc.T("{0}/{1} mục", _shown.Count, _all.Count);
         _empty.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _sel.Retain(_shown.Select(i => i.Path).ToList()); // filtered-out or deleted files leave the selection
         var sig = _filter + ":" + _starOnly + ":" + _search.Text + ":" + _shown.Count + ":" + (_shown.Count > 0 ? _shown[0].Path + _shown[0].Modified.Ticks + _shown[^1].Path : "") + ":" + _all.Count;
-        if (_grid.Tag as string == sig) return; // nothing visible changed: keep the cards
-        _grid.Tag = sig; _grid.Children.Clear(); _built = 0; _version++;
+        if (_grid.Tag as string == sig) { UpdateSelection(); return; } // nothing visible changed: keep the cards
+        _grid.Tag = sig; _grid.Children.Clear(); _cards.Clear(); _built = 0; _version++;
         _scroll?.ScrollToTop();
         AddBatch();
     }
@@ -153,6 +164,7 @@ public sealed class LibraryView : DockPanel
     {
         var end = Math.Min(_shown.Count, _built + Batch);
         for (; _built < end; _built++) _grid.Children.Add(Card(_shown[_built], _version));
+        UpdateSelection();
     }
 
     UIElement Card(MediaItem item, int version)
@@ -196,6 +208,14 @@ public sealed class LibraryView : DockPanel
         M(Loc.T("\uE71B Copy đường dẫn"), () => { try { Clipboard.SetText(item.Path); } catch (Exception) { } });
         more.Click += (_, e) => { menu.PlacementTarget = more; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; e.Handled = true; };
         thumbBox.Children.Add(star); thumbBox.Children.Add(more);
+        // bottom-right: check mark, only visible while the card is selected
+        var check = new Border
+        {
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Margin = new Thickness(8), IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Background = Ui.Brush("Accent"),
+            Child = new TextBlock { Text = "\uE73E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        thumbBox.Children.Add(check);
         thumbBox.Clip = new RectangleGeometry(new Rect(0, 0, 204, 140), 8, 8);
 
         // five main actions as icons, spread evenly under the card
@@ -230,8 +250,9 @@ public sealed class LibraryView : DockPanel
             Width = 220, Margin = new Thickness(6), Padding = new Thickness(8), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand,
             Background = Ui.Brush("Bg"), BorderBrush = Ui.Brush("Border"), BorderThickness = new Thickness(1), Child = col,
         };
+        _cards[item.Path] = (card, check);
         card.MouseEnter += (_, _) => card.BorderBrush = Ui.Brush("Accent");
-        card.MouseLeave += (_, _) => card.BorderBrush = Ui.Brush("Border");
+        card.MouseLeave += (_, _) => card.BorderBrush = _sel.IsSelected(item.Path) ? Ui.Brush("Accent") : Ui.Brush("Border");
         // click opens; dragging the card out of the window copies the file into another app (Zalo, Chrome, Explorer…)
         Point? downAt = null; var dragged = false;
         card.MouseLeftButtonDown += (_, e) => { downAt = e.GetPosition(card); dragged = false; };
@@ -243,10 +264,95 @@ public sealed class LibraryView : DockPanel
             dragged = true;
             DragDrop.DoDragDrop(card, new DataObject(DataFormats.FileDrop, new[] { item.Path }), DragDropEffects.Copy);
         };
-        card.MouseLeftButtonUp += (_, _) => { if (!dragged) Open(item.Path); downAt = null; };
+        card.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!dragged) Clicked(item);
+            downAt = null;
+        };
 
         if (item.Kind != MediaKind.Gif) _ = LoadThumb(item, img, version);
         return card;
+    }
+
+    /// <summary>Click on a card: Ctrl toggles, Shift selects a range; a plain click opens the file, unless a selection exists (then it toggles).</summary>
+    void Clicked(MediaItem item)
+    {
+        var mods = Keyboard.Modifiers; var ctrl = mods.HasFlag(ModifierKeys.Control); var shift = mods.HasFlag(ModifierKeys.Shift);
+        if (shift) _sel.ShiftClick(_shown.Select(i => i.Path).ToList(), item.Path, extend: ctrl);
+        else if (ctrl || _sel.Count > 0) _sel.CtrlClick(item.Path);
+        else { Open(item.Path); return; }
+        Focus(); // so Ctrl+A / Esc reach the library
+        UpdateSelection();
+    }
+
+    void OnKey(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox) return; // the search box keeps its own Ctrl+A / Esc
+        if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control) { _sel.SelectAll(_shown.Select(i => i.Path).ToList()); UpdateSelection(); e.Handled = true; }
+        else if (e.Key == Key.Escape && _sel.Count > 0) { _sel.Clear(); UpdateSelection(); e.Handled = true; }
+    }
+
+    /// <summary>Bring card highlights and the selection bar in line with the model.</summary>
+    void UpdateSelection()
+    {
+        foreach (var (path, v) in _cards)
+        {
+            var on = _sel.IsSelected(path);
+            v.Check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            v.Card.BorderThickness = new Thickness(on ? 2 : 1);
+            v.Card.Padding = new Thickness(on ? 7 : 8);
+            v.Card.BorderBrush = on || v.Card.IsMouseOver ? Ui.Brush("Accent") : Ui.Brush("Border");
+            v.Card.Background = on ? Ui.Brush("Surface") : Ui.Brush("Bg");
+        }
+        _selText.Text = Loc.T("{0} mục đã chọn", _sel.Count);
+        _selBar.Visibility = _sel.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void BuildSelectionBar()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(_selText);
+        Button B(string text, Action act, bool primary = false)
+        {
+            var b = new Button { Content = Ui.Content(text), Margin = new Thickness(12, 0, 0, 0), Padding = new Thickness(14, 6, 14, 6) };
+            if (primary) b.Style = Ui.Style("PrimaryButton");
+            b.Click += (_, _) => act(); row.Children.Add(b); return b;
+        }
+        B(Loc.T(" Xuất PDF"), ExportPdf, primary: true);
+        B(Loc.T("\uE74D Xoá"), DeleteSelected);
+        B(Loc.T("Bỏ chọn"), () => { _sel.Clear(); UpdateSelection(); });
+        _selBar.Child = row;
+    }
+
+    /// <summary>Selected items in shown order (newest first), as the media items.</summary>
+    List<MediaItem> SelectedItems()
+    {
+        var keep = _sel.Ordered(_shown.Select(i => i.Path).ToList());
+        var set = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase);
+        return _shown.Where(i => set.Contains(i.Path)).ToList();
+    }
+
+    void ExportPdf()
+    {
+        var items = SelectedItems();
+        var images = items.Where(i => i.Kind == MediaKind.Image).OrderBy(i => i.Modified).Select(i => i.Path).ToList(); // oldest first: reads like a report
+        var ignored = items.Count - images.Count;
+        if (images.Count == 0) { Toast.Show(Loc.T("Chưa chọn ảnh nào để xuất PDF (video/GIF bị bỏ qua)")); return; }
+        PdfExportWindow.Show(Window.GetWindow(this), images, _dir, ignored);
+    }
+
+    void DeleteSelected()
+    {
+        var items = SelectedItems();
+        if (items.Count == 0) return;
+        if (MessageBox.Show(Window.GetWindow(this), Loc.T("Chuyển {0} mục vào thùng rác?", items.Count), Loc.T("Xoá"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        foreach (var i in items)
+        {
+            try { FileSystem.DeleteFile(i.Path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); }
+            catch (Exception) { /* locked or already gone: leave it */ }
+        }
+        _sel.Clear();
+        Invalidate();
     }
 
     static Button OverlayButton(string glyph, string tip, HorizontalAlignment align)

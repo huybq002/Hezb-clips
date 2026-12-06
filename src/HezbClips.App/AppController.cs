@@ -693,9 +693,31 @@ public sealed class AppController : IDisposable
 
     void ShowPopup(string path, bool video, string? note)
     {
-        var popup = new PostCapturePopup(path, video, note, TrimVideo, OpenEditor);
+        var popup = new PostCapturePopup(path, video, note, TrimVideo, OpenEditor, AddToPdfCart);
         _popup = popup;
         popup.Show(); ShowResult(popup);
+    }
+
+    // ---- PDF cart: images collected from the popup, turned into one PDF from the tray (in memory only) ----
+
+    readonly List<string> _pdfCart = new();
+
+    bool AddToPdfCart(string path)
+    {
+        if (!File.Exists(path)) return false;
+        if (!_pdfCart.Contains(path, StringComparer.OrdinalIgnoreCase)) _pdfCart.Add(path);
+        _tray?.SetPdfCart(_pdfCart.Count, MakePdfFromCart, ClearPdfCart);
+        Toast.Show(Loc.T("Đã thêm vào PDF ({0} ảnh)", _pdfCart.Count));
+        return true;
+    }
+
+    void ClearPdfCart() { _pdfCart.Clear(); _tray?.SetPdfCart(0, MakePdfFromCart, ClearPdfCart); }
+
+    void MakePdfFromCart()
+    {
+        var files = _pdfCart.Where(File.Exists).ToList();
+        if (files.Count == 0) { ClearPdfCart(); return; }
+        PdfExportWindow.Show(null, files, _s.OutputDir);
     }
 
     string? ConvertToGif(string mp4)
