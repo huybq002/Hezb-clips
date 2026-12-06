@@ -303,7 +303,8 @@ public sealed class AppController : IDisposable
 
     async Task RulerAsync()
     {
-        if (_busy || _recording || _picker is not null) return;
+        if (_busy || _recording || _picker is not null) { DbgLogger?.Invoke($"ruler refused busy={_busy} rec={_recording}"); return; }
+        DbgLogger?.Invoke("ruler start");
         _busy = true;
         await HideMainAsync();
         Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>? shots = null;
@@ -934,11 +935,12 @@ public sealed class AppController : IDisposable
     void DebugAutoRecord()
     {
         var spec = Environment.GetEnvironmentVariable("HEZB_AUTOREC");
-        if (string.IsNullOrWhiteSpace(spec)) return;
         var logPath = Environment.GetEnvironmentVariable("HEZB_LOG");
         var t0 = Stopwatch.StartNew();
         if (!string.IsNullOrEmpty(logPath))
             _dbgLog = m => { try { File.AppendAllText(logPath, $"{t0.Elapsed.TotalSeconds,7:F2}s {m}{Environment.NewLine}"); } catch (Exception) { } };
+        ColorPickerSession.DebugLog = _dbgLog; // the picker logs the sampled pixel and loupe position (HEZB_LOG)
+        if (string.IsNullOrWhiteSpace(spec)) return;
         var p = spec.Split(',').Select(v => int.Parse(v.Trim())).ToArray();
         var region = new System.Drawing.Rectangle(p[0], p[1], p[2] & ~1, p[3] & ~1);
         int seconds = p[4];

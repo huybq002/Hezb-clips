@@ -27,6 +27,9 @@ public sealed class ColorPickerSession
 {
     static readonly int[] Zooms = { 7, 11, 15, 21 };
     [DllImport("user32.dll")] static extern bool GetCursorPos(out System.Drawing.Point p);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
 
     readonly Action<Rgb, ColorFormat> _picked;
     readonly Action<ColorFormat> _formatChanged;
@@ -112,8 +115,13 @@ public sealed class ColorPickerSession
         {
             using var bmp = new System.Drawing.Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
                 // CAPTUREBLT: layered windows are included; our own windows are excluded by WDA_EXCLUDEFROMCAPTURE
-                g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(size, size), System.Drawing.CopyPixelOperation.SourceCopy | System.Drawing.CopyPixelOperation.CaptureBlt);
+                var screen = GetDC(IntPtr.Zero);
+                var dest = g.GetHdc();
+                try { BitBlt(dest, 0, 0, size, size, screen, x, y, 0x00CC0020 | 0x40000000); }
+                finally { g.ReleaseHdc(dest); ReleaseDC(IntPtr.Zero, screen); }
+            }
             var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, size, size), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             try
             {
@@ -173,7 +181,7 @@ public sealed class ColorPickerSession
         readonly Canvas _marks = new() { Width = Side, Height = Side };
         readonly Border _swatch = new() { Width = 22, Height = 22, CornerRadius = new CornerRadius(4), BorderBrush = Brushes.White, BorderThickness = new Thickness(1) };
         readonly TextBlock _value = new() { Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Consolas"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        readonly TextBlock _contrast = new() { Foreground = new SolidColorBrush(Color.FromRgb(190, 192, 205)), FontSize = 10.5, Margin = new Thickness(0, 6, 0, 0) };
+        readonly TextBlock _contrast = new() { Foreground = new SolidColorBrush(Color.FromRgb(190, 192, 205)), FontSize = 10.5, Margin = new Thickness(0, 6, 0, 0), MaxWidth = Side, TextWrapping = TextWrapping.Wrap };
         WriteableBitmap? _bmp; int _n;
 
         public System.Drawing.Rectangle PhysicalBounds { get; private set; }
