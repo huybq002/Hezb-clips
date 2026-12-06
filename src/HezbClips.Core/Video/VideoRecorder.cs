@@ -17,6 +17,8 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
     readonly SegmentPlan _plan = new();
     readonly List<string> _warnings = new();
     IFfmpegProcess? _proc;
+    IVideoFrameSource? _active; // a per-request source (window recording); null = the injected region source
+    IVideoFrameSource _src => _active ?? frames;
     RecordRequest _req = null!;
     FrameDropMonitor _monitor = new();
     TimeSpan _interval;
@@ -63,7 +65,7 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
 
     public void Start(RecordRequest r)
     {
-        _req = r;
+        _req = r; _active = r.Source;
         _w = r.Region.Width & ~1; _h = r.Region.Height & ~1;
         if (_w < 2 || _h < 2) throw new ArgumentException("region too small", nameof(r));
         _target = TargetSizeCalculator.Calculate(_w, _h, r.Quality);
@@ -81,13 +83,13 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
         try
         {
             OpenSegment(scaled: r.Mode == RecordMode.Live);
-            frames.Start(new Rectangle(r.Region.X, r.Region.Y, _w, _h), r.Fps, OnFrame);
+            _src.Start(new Rectangle(r.Region.X, r.Region.Y, _w, _h), r.Fps, OnFrame);
             _audioAt = audioStart.GetAwaiter().GetResult();
         }
         catch
         {
             // do not leave audio capture / ffmpeg running when capture could not start
-            try { frames.Stop(); } catch (Exception) { }
+            try { _src.Stop(); } catch (Exception) { }
             try { audioStart.GetAwaiter().GetResult(); } catch (Exception) { } // let audio.Start finish before audio.Stop
             audio.Stop();
             lock (_lock) { var p = _proc; _proc = null; try { p?.StdIn.Dispose(); } catch (IOException) { } }
@@ -144,7 +146,7 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
     public async Task<RecordResult> StopAsync()
     {
         _clock.Stop();
-        frames.Stop();
+        _src.Stop();
         // Stop audio first: flushing the video encoder can take seconds, and audio must not outlast the video.
         var a = audio.Stop();
         lock (_lock)
