@@ -34,6 +34,7 @@ public sealed class SettingsView : Grid
     readonly List<(string Name, ToggleButton Btn, Func<UIElement> Build)> _sections = new();
     readonly Dictionary<string, UIElement> _built = new();
     Action? _extraApply;
+    readonly OcrTranslatePanel _ocrTr;
 
     // properties (not static fields) so the labels follow the language chosen in Settings
     static Dictionary<string, string> ToolLabels => new()
@@ -65,6 +66,7 @@ public sealed class SettingsView : Grid
         Func<AppSettings, Action<Action>, UIElement>? extraPage = null)
     {
         _s = s; _onSave = onSave; _onRedetect = onRedetect; _onTheme = onTheme;
+        _ocrTr = new OcrTranslatePanel(s);
 
         _theme.ItemsSource = new[] { Loc.T("Tối"), Loc.T("Sáng"), Loc.T("Theo hệ thống") }; _theme.SelectedIndex = (int)s.Theme;
         _theme.SelectionChanged += (_, _) => { if (_theme.SelectedIndex >= 0) { _s.Theme = (AppTheme)_theme.SelectedIndex; _onTheme(_s.Theme); } };
@@ -179,6 +181,7 @@ public sealed class SettingsView : Grid
         Field(p, Loc.T("Định dạng ảnh"), _imgFormat);
         Field(p, Loc.T("Thời gian đếm ngược của \"Chụp trễ\""), _delay);
         Check(p, _autoCopy, 18);
+        _ocrTr.AddTo(p);
         return p;
     }
 
@@ -347,6 +350,7 @@ public sealed class SettingsView : Grid
         _s.OutputDir = string.IsNullOrWhiteSpace(_dir.Text) ? _s.OutputDir : _dir.Text.Trim();
         foreach (var h in Hk) h.Set(_s, _hotkeys[h.Name].Text.Trim());
         _s.EditorKeys = editorKeys;
+        _ocrTr.Apply(_s);
         _extraApply?.Invoke();
         return true;
     }

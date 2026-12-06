@@ -15,7 +15,7 @@ using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
-/// <summary>Text recognition with Tesseract (Vietnamese + English), falling back to the built-in Windows OCR: copy text out of the image, or auto-mask sensitive data.</summary>
+/// <summary>Text recognition with Tesseract (languages from Settings, Vietnamese + English by default), falling back to the built-in Windows OCR: copy text out of the image, or auto-mask sensitive data.</summary>
 public sealed partial class ImageEditorWindow
 {
     // email, VN/intl phone, card-like groups, long digit runs (account / ID numbers)
@@ -29,13 +29,13 @@ public sealed partial class ImageEditorWindow
 
     /// <summary>Run OCR on the current picture, or only on <paramref name="region"/> (picture pixels). Result positions map back with
     /// picture = result / Scale + Offset. Returns null (and tells the user) when it cannot.</summary>
-    async Task<(IReadOnlyList<OcrLineInfo> Lines, double Scale, Point Offset)?> RunOcrAsync(Rect? region = null)
+    async Task<(IReadOnlyList<OcrLineInfo> Lines, double Scale, Point Offset)?> RunOcrAsync(Rect? region = null, string? languages = null)
     {
         try
         {
-            var progress = new Progress<double>(v => { if (v - _ocrShown >= 0.1 || v >= 1) { _ocrShown = v; Hud("", Loc.T("Đang tải dữ liệu OCR tiếng Việt… {0}%", (int)(v * 100))); } });
+            var progress = new Progress<double>(v => { if (v - _ocrShown >= 0.1 || v >= 1) { _ocrShown = v; Hud("", Loc.T("Đang tải dữ liệu OCR… {0}%", (int)(v * 100))); } });
             _ocrShown = -1;
-            var engine = await OcrEngines.GetAsync(progress, msg => Hud("", msg, ok: false));
+            var engine = await OcrEngines.GetAsync(languages ?? _svc.Settings.OcrLanguages, progress, msg => Hud("", msg, ok: false));
             if (engine is null) { Hud("", Loc.T("Windows chưa có gói nhận dạng chữ. Thêm ngôn ngữ trong Cài đặt Windows > Thời gian & ngôn ngữ."), ok: false); return null; }
 
             BitmapSource src = _bmp;
@@ -84,16 +84,16 @@ public sealed partial class ImageEditorWindow
     }
 
     /// <summary>Copy the text of <paramref name="region"/> (picture pixels; null = whole picture) to the clipboard.</summary>
-    async Task CopyTextAsync(Button? b, Rect? region)
+    async Task CopyTextAsync(Button? b, Rect? region, string? languages = null)
     {
         Hud("", region is null ? Loc.T("Đang nhận dạng chữ cả ảnh…") : Loc.T("Đang nhận dạng chữ trong vùng đã chọn…"));
-        if (await RunOcrAsync(region) is not { } r) return;
+        if (await RunOcrAsync(region, languages) is not { } r) return;
         // only letters/digits and normal punctuation: border marks, icons and stray symbols are dropped
         var text = OcrTextCleaner.Clean(r.Lines.Select(l => l.Words.Select(w => w.Text)), Environment.NewLine);
         if (string.IsNullOrWhiteSpace(text)) { Hud("", region is null ? Loc.T("Không tìm thấy chữ trong ảnh") : Loc.T("Không tìm thấy chữ trong vùng đã chọn"), ok: false); return; }
         var lines = text.Split('\n').Length;
         var where = region is null ? Loc.T("cả ảnh") : Loc.T("vùng chọn");
-        try { Clipboard.SetText(text); Done(b, Loc.T("Đã copy chữ"), Loc.T("Đã copy {0} ký tự ({1} dòng, {2}) vào clipboard", text.Length, lines, where)); }
+        try { Clipboard.SetText(text); Done(b, Loc.T("Đã copy chữ"), Loc.T("Đã copy {0} ký tự ({1} dòng, {2}) vào clipboard", text.Length, lines, where)); OfferTranslate(text); }
         catch (Exception) { Hud("", Loc.T("Clipboard đang bận, thử lại"), ok: false); }
     }
 

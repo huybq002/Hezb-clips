@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using HezbClips.Core.Imaging;
 using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
@@ -48,6 +50,10 @@ public sealed partial class ImageEditorWindow
     readonly Button _cropOk = new() { Content = Ui.Content(Loc.T(" Cắt (Enter)")), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0) };
     readonly Button _ocrOk = new() { Content = Ui.Content(Loc.T(" Copy chữ (Enter)")), Style = Ui.Style("PrimaryButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
     readonly Button _ocrAll = new() { Content = Loc.T("Cả ảnh (Ctrl+A)"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
+    // language of THIS copy only (default = Settings > Ảnh); the last choice is remembered
+    readonly ComboBox _ocrLang = new() { Width = 150, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
+        ToolTip = Loc.T("Ngôn ngữ nhận dạng chữ cho lần copy này") };
+    IReadOnlyList<OcrLanguageChoice.Option> _ocrLangOptions = Array.Empty<OcrLanguageChoice.Option>();
 
     UIElement BuildCropBar()
     {
@@ -55,15 +61,20 @@ public sealed partial class ImageEditorWindow
         _cropOk.Click += (_, _) => ApplyCrop();
         _ocrOk.Click += (_, _) => ApplyCrop();
         _ocrAll.Click += (_, _) => SelectAllForOcr();
+        _ocrLang.SelectionChanged += (_, _) =>
+        {
+            if (_ocrLang.SelectedIndex < 0 || _ocrLang.SelectedIndex >= _ocrLangOptions.Count) return;
+            _svc.Settings.OcrPickLanguages = _ocrLangOptions[_ocrLang.SelectedIndex].Spec; _svc.Save();
+        };
         cancel.Click += (_, _) => { if (_ocrPick) CancelOcrPick(); else { CancelCrop(); Hud("", Loc.T("Đã hủy vùng cắt"), ok: false); } };
-        _cropBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _cropSize, _cropOk, _ocrOk, _ocrAll, cancel } };
+        _cropBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _cropSize, _cropOk, _ocrOk, _ocrAll, _ocrLang, cancel } };
         return _cropBar;
     }
 
     void SyncCropBar()
     {
         _cropOk.Visibility = _ocrPick ? Visibility.Collapsed : Visibility.Visible;
-        _ocrOk.Visibility = _ocrAll.Visibility = _ocrPick ? Visibility.Visible : Visibility.Collapsed;
+        _ocrOk.Visibility = _ocrAll.Visibility = _ocrLang.Visibility = _ocrPick ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>"Copy chữ": let the user drag the area to read, then Enter (or the button) copies its text.</summary>
@@ -73,10 +84,24 @@ public sealed partial class ImageEditorWindow
         if (_ocrPick) return;
         _ocrPrevTool = _tool == Tool.Crop ? Tool.Select : _tool;
         _ocrPick = true;
+        FillOcrLang(); HideTranslateChip();
         SelectTool(Tool.Crop);
         SyncCropBar(); DrawCrop();
         Hud("", Loc.T("Kéo chọn vùng chữ cần copy · Enter để copy · Ctrl+A chọn cả ảnh · Esc hủy"));
     }
+
+    /// <summary>Language list of the pick bar: the Settings default combination first, then each language ("(cần tải)" when its data are not on this PC yet).</summary>
+    void FillOcrLang()
+    {
+        var def = _svc.Settings.OcrLanguages;
+        _ocrLangOptions = OcrLanguageChoice.Options(def);
+        _ocrLang.ItemsSource = _ocrLangOptions.Select(o => OcrEngines.AllInstalled(o.Spec) ? o.Label : o.Label + Loc.T(" (cần tải)")).ToList();
+        var pick = OcrLanguageChoice.Resolve(_svc.Settings.OcrPickLanguages, def);
+        _ocrLang.SelectedIndex = Math.Max(0, _ocrLangOptions.ToList().FindIndex(o => o.Spec == pick));
+    }
+
+    string CurrentOcrLanguages() =>
+        _ocrLang.SelectedIndex >= 0 && _ocrLang.SelectedIndex < _ocrLangOptions.Count ? _ocrLangOptions[_ocrLang.SelectedIndex].Spec : OcrData.Normalize(_svc.Settings.OcrLanguages);
 
     void EndOcrPick()
     {
@@ -98,8 +123,9 @@ public sealed partial class ImageEditorWindow
     {
         Rect? region = _crop is { } r && r.Width >= 8 && r.Height >= 8 ? r : null;
         var btn = _actions.TryGetValue("ocr", out var b) ? b : null;
+        var langs = CurrentOcrLanguages(); // read before EndOcrPick hides the bar
         EndOcrPick();
-        _ = CopyTextAsync(btn, region);
+        _ = CopyTextAsync(btn, region, langs);
     }
 
     static Point Clamp(Point p, double w, double h) => new(Math.Clamp(p.X, 0, w), Math.Clamp(p.Y, 0, h));

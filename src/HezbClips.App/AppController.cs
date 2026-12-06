@@ -906,7 +906,7 @@ public sealed class AppController : IDisposable
     {
         try
         {
-            var w = new ImageEditorWindow(imagePath, _s.EditorKeys, _s.AutoCopyAfterCapture);
+            var w = new ImageEditorWindow(imagePath, _s.EditorKeys, _s.AutoCopyAfterCapture, new EditorServices(_s, SaveSettingsQuietly));
             _editor = w;
             w.Show(); ShowResult(w);
         }

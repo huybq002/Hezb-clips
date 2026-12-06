@@ -67,9 +67,9 @@ public sealed partial class ImageEditorWindow : Window
     readonly TextBlock _hudText = new() { Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     readonly Dictionary<Button, DispatcherTimer> _flashing = new();
 
-    public ImageEditorWindow(string path, IDictionary<string, string>? toolKeys = null, bool copyOnSave = true)
+    public ImageEditorWindow(string path, IDictionary<string, string>? toolKeys = null, bool copyOnSave = true, EditorServices? services = null)
     {
-        _path = path; _copyOnSave = copyOnSave;
+        _path = path; _copyOnSave = copyOnSave; _svc = services ?? new EditorServices(new HezbClips.Core.Settings.AppSettings(), () => { });
         _keys = HezbClips.Core.Settings.EditorShortcuts.Resolve(toolKeys);
         foreach (var (name, letter) in _keys)
             if (Enum.TryParse<Tool>(name, out var t) && Enum.TryParse<Key>(letter, out var k)) _keyToTool[k] = t;
@@ -100,7 +100,7 @@ public sealed partial class ImageEditorWindow : Window
         _scroll.SizeChanged += (_, _) => { if (_manualZoom is null) ApplyZoom(); };
 
         _hud.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _hudIcon, _hudText } };
-        var center = new Grid(); center.Children.Add(_scroll); center.Children.Add(BuildCropBar()); center.Children.Add(_hud);
+        var center = new Grid(); center.Children.Add(_scroll); center.Children.Add(BuildCropBar()); center.Children.Add(BuildTranslateChip()); center.Children.Add(_hud);
 
         var root = new DockPanel();
         var top = BuildToolbar();
