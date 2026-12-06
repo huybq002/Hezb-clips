@@ -16,6 +16,7 @@ using HezbClips.Core.Hardware;
 using HezbClips.Core.Hotkeys;
 using HezbClips.Core.Imaging;
 using HezbClips.Core.Settings;
+using HezbClips.Core.Tools;
 using HezbClips.Core.Video;
 using Microsoft.Win32;
 using HezbClips.Core.Localization;
@@ -69,7 +70,9 @@ public sealed class AppController : IDisposable
             (Loc.T("Chụp cửa sổ đang focus"), () => _ = WindowShotAsync()), (Loc.T("Chụp trễ"), () => _ = DelayShotAsync()),
             (Loc.T("Chụp vùng và ghim"), () => _ = PinRegionShotAsync()),
             (Loc.T("Chụp cuộn trang"), () => _ = ScrollShotAsync()), (Loc.T("Quay GIF"), () => _ = ToggleRecordAsync(gif: true)),
+            (Loc.T("Chọn màu"), ToggleColorPicker), (Loc.T("Thước đo"), () => _ = RulerAsync()),
         }, () => _ = ToggleRecordAsync(), OpenSettings, () => _app.Shutdown(), OpenLibrary);
+        _tray.SetRecentColors(_s.RecentColors, _s.ColorFormat, CopyRecentColor);
         _hk = new Win32Hotkeys();
         _hotkeys = new HotkeyService(_hk);
         _hk.Pressed += OnHotkey;
@@ -122,6 +125,7 @@ public sealed class AppController : IDisposable
             ["Gif"] = _s.HotkeyGif, ["Library"] = _s.HotkeyLibrary,
             ["CopyRegion"] = _s.HotkeyCopyRegion, ["WindowShot"] = _s.HotkeyWindowShot, ["DelayShot"] = _s.HotkeyDelayShot,
             ["PinShot"] = _s.HotkeyPinShot, ["Scroll"] = _s.HotkeyScroll,
+            ["ColorPicker"] = _s.HotkeyColorPicker, ["Ruler"] = _s.HotkeyRuler,
         }.Concat(withPause ? new[] { KeyValuePair.Create("Pause", _s.HotkeyPause) } : Array.Empty<KeyValuePair<string, string>>())
          .ToDictionary(kv => kv.Key, kv => kv.Value));
     }
@@ -141,6 +145,8 @@ public sealed class AppController : IDisposable
                 case "DelayShot": _ = DelayShotAsync(); break;
                 case "PinShot": _ = PinRegionShotAsync(); break;
                 case "Scroll": _ = ScrollShotAsync(); break;
+                case "ColorPicker": ToggleColorPicker(); break;
+                case "Ruler": _ = RulerAsync(); break;
                 case "Pause": TogglePause(); break;
             }
     }
@@ -213,18 +219,7 @@ public sealed class AppController : IDisposable
         Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>? shots = null;
         try
         {
-            var (imgs, pics) = await Task.Run(() =>
-            {
-                var src = new WgcCaptureSource();
-                var d = new Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>();
-                var b = new Dictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>();
-                foreach (var sc in System.Windows.Forms.Screen.AllScreens)
-                {
-                    try { var img = src.CaptureRegion(sc.Bounds); d[sc.Bounds] = img; b[sc.Bounds] = ToBitmap(img); }
-                    catch (Exception) { /* a screen we cannot capture just is not frozen */ }
-                }
-                return (d, b);
-            });
+            var (imgs, pics) = await Task.Run(FreezeScreens);
             shots = imgs;
             var r = await RegionSelector.SelectAsync(pics);
             if (r is null) return;
@@ -241,6 +236,90 @@ public sealed class AppController : IDisposable
             AfterImage(path, mode, region);
         }
         catch (Exception ex) { Report(Loc.T("Lỗi chụp ảnh"), ex); }
+        finally
+        {
+            if (shots is not null) foreach (var i in shots.Values) i.Dispose();
+            _busy = false; RestoreMain();
+        }
+    }
+
+    /// <summary>Capture every monitor once (physical pixels): the rasters for cutting regions out, and pictures for the overlays.</summary>
+    static (Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>, Dictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>) FreezeScreens()
+    {
+        var src = new WgcCaptureSource();
+        var d = new Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>();
+        var b = new Dictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>();
+        foreach (var sc in System.Windows.Forms.Screen.AllScreens)
+        {
+            try { var img = src.CaptureRegion(sc.Bounds); d[sc.Bounds] = img; b[sc.Bounds] = ToBitmap(img); }
+            catch (Exception) { /* a screen we cannot capture just is not frozen */ }
+        }
+        return (d, b);
+    }
+
+    // ---- colour picker and ruler ----
+
+    ColorPickerSession? _picker;
+
+    void ToggleColorPicker()
+    {
+        if (_picker is not null) { _picker.Cancel(); return; } // the hotkey again cancels
+        if (_busy) return;
+        var fmt = _s.ColorFormat;
+        _picker = new ColorPickerSession(_s.ColorFormat, OnColorPicked, f => fmt = f, () => { _picker = null; if (_s.ColorFormat != fmt) { _s.ColorFormat = fmt; _tray?.SetRecentColors(_s.RecentColors, fmt, CopyRecentColor); SaveSettingsQuietly(); } });
+        try { _picker.Start(); }
+        catch (Exception ex) { _picker = null; Report(Loc.T("Không bật được công cụ chọn màu"), ex); }
+    }
+
+    static bool CopyText(string text)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            try { Clipboard.SetText(text); return true; }
+            catch (Exception) { System.Threading.Thread.Sleep(50); } // clipboard held by another app
+        }
+        return false;
+    }
+
+    void OnColorPicked(Rgb c, ColorFormat fmt)
+    {
+        _s.ColorFormat = fmt;
+        var text = ColorFormats.Format(c, fmt);
+        _s.RecentColors = RecentColors.Add(_s.RecentColors, ColorFormats.Hex(c));
+        SaveSettingsQuietly();
+        _tray?.SetRecentColors(_s.RecentColors, fmt, CopyRecentColor);
+        Toast.Show(CopyText(text) ? Loc.T("Đã copy {0}", text) : Loc.T("Không copy được vào clipboard"));
+#if DEBUG
+        DbgLogger?.Invoke($"picked {ColorFormats.Hex(c)} copied={text}");
+#endif
+    }
+
+    void CopyRecentColor(string hex)
+    {
+        if (!ColorFormats.TryParse(hex, out var c)) return;
+        var text = ColorFormats.Format(c, _s.ColorFormat);
+        Toast.Show(CopyText(text) ? Loc.T("Đã copy {0}", text) : Loc.T("Không copy được vào clipboard"));
+    }
+
+    async Task RulerAsync()
+    {
+        if (_busy || _recording || _picker is not null) return;
+        _busy = true;
+        await HideMainAsync();
+        Dictionary<System.Drawing.Rectangle, HezbClips.Core.Imaging.Raster>? shots = null;
+        try
+        {
+            var (imgs, pics) = await Task.Run(FreezeScreens);
+            shots = imgs;
+            await RulerOverlay.MeasureAsync(pics, text =>
+            {
+                Toast.Show(CopyText(text) ? Loc.T("Đã copy {0}", text) : Loc.T("Không copy được vào clipboard"));
+#if DEBUG
+                DbgLogger?.Invoke($"ruler {text}");
+#endif
+            });
+        }
+        catch (Exception ex) { Report(Loc.T("Lỗi thước đo"), ex); }
         finally
         {
             if (shots is not null) foreach (var i in shots.Values) i.Dispose();
@@ -646,6 +725,7 @@ public sealed class AppController : IDisposable
                 Region: () => _ = RegionShotAsync(), Full: () => _ = FullShotAsync(),
                 Window: () => _ = WindowShotAsync(), Delay: () => _ = DelayShotAsync(), CopyRegion: () => _ = CopyRegionShotAsync(),
                 Pin: () => _ = PinRegionShotAsync(), Scroll: () => _ = ScrollShotAsync(), PinFile: PinFile,
+                Picker: ToggleColorPicker, Ruler: () => _ = RulerAsync(),
                 Record: () => _ = ToggleRecordAsync(), Gif: () => _ = ToggleRecordAsync(gif: true),
                 Edit: OpenEditor, Save: OnSettingsSaved,
                 Redetect: () => { if (_ffmpeg is not null) DetectHardware(force: true); },

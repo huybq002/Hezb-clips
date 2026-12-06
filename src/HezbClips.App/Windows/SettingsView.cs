@@ -52,6 +52,8 @@ public sealed class SettingsView : Grid
         ("CopyRegion", Loc.T("Chụp vùng và copy vào clipboard"), s => s.HotkeyCopyRegion, (s, v) => s.HotkeyCopyRegion = v),
         ("PinShot", Loc.T("Chụp vùng và ghim lên màn hình"), s => s.HotkeyPinShot, (s, v) => s.HotkeyPinShot = v),
         ("Scroll", Loc.T("Chụp cuộn trang"), s => s.HotkeyScroll, (s, v) => s.HotkeyScroll = v),
+        ("ColorPicker", Loc.T("Chọn màu trên màn hình"), s => s.HotkeyColorPicker, (s, v) => s.HotkeyColorPicker = v),
+        ("Ruler", Loc.T("Thước đo trên màn hình"), s => s.HotkeyRuler, (s, v) => s.HotkeyRuler = v),
         ("Record", Loc.T("Quay video (bắt đầu / dừng)"), s => s.HotkeyRecord, (s, v) => s.HotkeyRecord = v),
         ("Gif", Loc.T("Quay GIF (tối đa 60 giây)"), s => s.HotkeyGif, (s, v) => s.HotkeyGif = v),
         ("Pause", Loc.T("Tạm dừng / tiếp tục khi đang quay"), s => s.HotkeyPause, (s, v) => s.HotkeyPause = v),

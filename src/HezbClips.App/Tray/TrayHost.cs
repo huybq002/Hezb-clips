@@ -12,7 +12,8 @@ public enum TrayState { Normal, Recording, Paused }
 public sealed class TrayHost : IDisposable
 {
     readonly NotifyIcon _icon;
-    readonly ToolStripMenuItem _record;
+    readonly ToolStripMenuItem _record, _recent = new(Loc.T("Màu gần đây"));
+    readonly System.Collections.Generic.List<Image> _swatches = new();
     // the normal icon plus two copies with a dot in the corner, built once and reused (no handles are created per second)
     readonly Icon _normal, _recIcon, _pausedIcon;
     TrayState _state;
@@ -22,6 +23,7 @@ public sealed class TrayHost : IDisposable
     {
         var menu = new ContextMenuStrip();
         foreach (var (text, click) in items) menu.Items.Add(text, null, (_, _) => click());
+        menu.Items.Add(_recent);
         _record = new ToolStripMenuItem(Loc.T("Quay màn hình"), null, (_, _) => toggleRecord());
         menu.Items.Add(_record);
         menu.Items.Add(new ToolStripSeparator());
@@ -78,6 +80,24 @@ public sealed class TrayHost : IDisposable
         if (state == _state) return;
         _state = state;
         _icon.Icon = state switch { TrayState.Recording => _recIcon, TrayState.Paused => _pausedIcon, _ => _normal };
+    }
+
+    /// <summary>"Màu gần đây" submenu: a swatch and the value (in the chosen format) per colour; a click runs <paramref name="click"/> with the "#RRGGBB" value.</summary>
+    public void SetRecentColors(System.Collections.Generic.IEnumerable<string> hexes, HezbClips.Core.Tools.ColorFormat format, Action<string> click)
+    {
+        _recent.DropDownItems.Clear();
+        foreach (var i in _swatches) i.Dispose();
+        _swatches.Clear();
+        foreach (var hex in hexes)
+        {
+            if (!HezbClips.Core.Tools.ColorFormats.TryParse(hex, out var c)) continue;
+            var bmp = new Bitmap(16, 16);
+            using (var g = Graphics.FromImage(bmp)) { g.Clear(Color.FromArgb(c.R, c.G, c.B)); g.DrawRectangle(Pens.Gray, 0, 0, 15, 15); }
+            _swatches.Add(bmp);
+            var h = hex;
+            _recent.DropDownItems.Add(new ToolStripMenuItem(HezbClips.Core.Tools.ColorFormats.Format(c, format), bmp, (_, _) => click(h)));
+        }
+        _recent.Enabled = _recent.DropDownItems.Count > 0;
     }
 
     public void SetRecording(bool on) => _record.Text = on ? Loc.T("Dừng quay") : Loc.T("Quay màn hình");

@@ -10,7 +10,7 @@ using HezbClips.Core.Localization;
 
 namespace HezbClips.App.Windows;
 
-public sealed record MainActions(Action Region, Action Full, Action Window, Action Delay, Action CopyRegion, Action Pin, Action Scroll,
+public sealed record MainActions(Action Region, Action Full, Action Window, Action Delay, Action CopyRegion, Action Pin, Action Scroll, Action Picker, Action Ruler,
     Action Record, Action Gif, Action<string> Edit, Action<string> PinFile, Action<AppSettings> Save, Action Redetect, Action<AppTheme> Theme);
 
 /// <summary>Main app window: quick capture buttons on top, the media library below, and a gear button
@@ -83,6 +83,8 @@ public sealed class MainWindow : Window
         _tools.Children.Add(Chip("\uE916", Loc.T("Chụp trễ"), Loc.T("Đếm ngược {0} giây rồi chụp toàn màn hình", s.DelaySeconds), s.HotkeyDelayShot, _a.Delay));
         _tools.Children.Add(Chip("\uE718", Loc.T("Chụp & ghim"), Loc.T("Chụp vùng và ghim lên màn hình"), s.HotkeyPinShot, _a.Pin));
         _tools.Children.Add(Chip("\uE70D", Loc.T("Cuộn trang"), Loc.T("Chụp trang dài bằng cách tự cuộn"), s.HotkeyScroll, _a.Scroll));
+        _tools.Children.Add(Chip("\uEF3C", Loc.T("Chọn màu"), Loc.T("Lấy màu của một điểm ảnh trên màn hình"), s.HotkeyColorPicker, _a.Picker));
+        _tools.Children.Add(Chip("\uE7C9", Loc.T("Thước đo"), Loc.T("Đo khoảng cách bằng điểm ảnh trên màn hình"), s.HotkeyRuler, _a.Ruler));
     }
 
     static Button Chip(string icon, string text, string tip, string hotkey, Action click)

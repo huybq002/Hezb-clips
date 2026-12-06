@@ -18,6 +18,8 @@ Yêu cầu: Windows 10 (19041) trở lên, 64-bit.
 | Ctrl+Alt+R | quay video |
 | Ctrl+Alt+G | quay GIF |
 | Ctrl+Alt+L | mở thư viện |
+| Ctrl+Alt+Y | chọn màu trên màn hình (kính lúp, copy HEX / RGB / HSL) |
+| Ctrl+Alt+M | thước đo trên màn hình (kéo để đo rộng × cao, đường chéo, toạ độ) |
 
 Đổi trong Cài đặt > Phím tắt.
 

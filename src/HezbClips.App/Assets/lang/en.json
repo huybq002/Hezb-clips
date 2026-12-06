@@ -440,5 +440,19 @@
   "1080p": "1080p",
   "30 fps": "30 fps",
   "tắt webcam và hiệu ứng": "turn off the webcam and effects",
-  "đóng bớt ứng dụng đang chạy": "close some running applications"
+  "đóng bớt ứng dụng đang chạy": "close some running applications",
+  "Chọn màu": "Pick colour",
+  "Thước đo": "Ruler",
+  "Màu gần đây": "Recent colours",
+  "Đã copy {0}": "Copied {0}",
+  "Không copy được vào clipboard": "Could not copy to the clipboard",
+  "Không bật được công cụ chọn màu": "Could not start the colour picker",
+  "Lỗi thước đo": "Ruler error",
+  "Lấy màu của một điểm ảnh trên màn hình": "Pick the colour of a pixel on the screen",
+  "Đo khoảng cách bằng điểm ảnh trên màn hình": "Measure distances in pixels on the screen",
+  "Chọn màu trên màn hình": "Pick colour on screen",
+  "Thước đo trên màn hình": "Ruler on screen",
+  "Bấm để copy · Tab đổi dạng · Cuộn: thu phóng · Esc: thoát": "Click to copy · Tab: change format · Scroll: zoom · Esc: quit",
+  "Tương phản: chữ trắng {0}:1, chữ đen {1}:1": "Contrast: white text {0}:1, black text {1}:1",
+  "Đường chéo {0} px": "Diagonal {0} px"
 }
