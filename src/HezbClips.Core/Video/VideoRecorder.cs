@@ -5,6 +5,7 @@ using HezbClips.Core.Capture;
 using HezbClips.Core.Hardware;
 using HezbClips.Core.Imaging;
 using HezbClips.Core.Output;
+using HezbClips.Core.Recording;
 using HezbClips.Core.Settings;
 
 namespace HezbClips.Core.Video;
@@ -26,7 +27,16 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
 
     /// <summary>Pause: frames and audio are dropped, so the result simply skips the paused stretch.</summary>
     public void Pause() { _paused = true; _clock.Stop(); audio.SetPaused(true); }
-    public void Resume() { audio.SetPaused(false); if (_written > 0) _clock.Start(); _paused = false; }
+    public void Resume() { audio.SetPaused(false); if (_written > 0) _clock.Start(); Health.ResumeBaseline(); _paused = false; }
+
+    /// <summary>Whether the machine keeps up (frame lateness, encoder write time): fed by every written frame, reset on Start.</summary>
+    public RecordingHealthMonitor Health { get; } = new();
+    /// <summary>Let the health monitor notice a stalled frame pump (call a few times a second while recording, not paused).</summary>
+    public void CheckHealth() { if (!_paused) Health.Evaluate(_sinceStart.Elapsed); }
+#if DEBUG
+    /// <summary>Test seam (Debug builds only): extra milliseconds the pump callback stalls, from HEZB_FORCE_LAG.</summary>
+    public int DebugLagMs { get; set; }
+#endif
 
     // Recorded (not paused) time and frames written so far: when the encoder lags, the capture pump falls behind and
     // the video would end up shorter than the audio, so on stop the missing frames are repeated to match the clock.
@@ -60,7 +70,7 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
         _dir = Directory.CreateTempSubdirectory("hezb-rec").FullName;
         _paused = false; _written = 0; _lastFrame = default; _clock.Reset(); _sinceStart.Restart(); _audioAt = _firstFrameAt = default;
         _plan.Clear(); _warnings.Clear(); _monitor = new FrameDropMonitor(); _writeFailed = false;
-        _interval = TimeSpan.FromSeconds(1.0 / r.Fps);
+        _interval = TimeSpan.FromSeconds(1.0 / r.Fps); Health.Start(_interval);
         // Starting audio takes about a second. Run it beside the video start-up, not before it: otherwise the first
         // frame comes ~1 s late and that opening stretch is lost. The mux shifts the audio by (first frame - audioAt).
         var audioStart = Task.Run(() =>
@@ -109,13 +119,18 @@ public class VideoRecorder(IVideoFrameSource frames, AudioRecorder audio, Func<I
         lock (_lock)
         {
             if (_proc is null || _writeFailed || _paused) return;
+            var at = _sinceStart.Elapsed;
             var sw = Stopwatch.StartNew();
+#if DEBUG
+            if (DebugLagMs > 0) Thread.Sleep(DebugLagMs);
+#endif
             try
             {
                 _proc.StdIn.Write(frame.Span); _written++; _lastFrame = frame;
                 if (_written == 1) { _firstFrameAt = _sinceStart.Elapsed; _clock.Start(); }
             }
             catch (IOException) { _writeFailed = true; _warnings.Add("Video encoder stopped accepting frames."); return; }
+            Health.OnFrame(at, sw.Elapsed);
             _monitor.Report(sw.Elapsed > _interval * 1.5);
             if (_req.Mode == RecordMode.Live && _plan.CurrentScaled && _monitor.ShouldDowngrade)
             {

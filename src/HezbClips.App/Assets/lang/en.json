@@ -431,5 +431,14 @@
   "Dừng quay khi đủ thời gian đã quay (không tính lúc tạm dừng). Báo trước 10 giây.": "Stops the recording once this much has been recorded (paused time does not count). A warning shows 10 seconds before.",
   "Tạm dừng khi không có thao tác bàn phím, chuột và màn hình cũng đứng yên; tiếp tục khi bạn thao tác hoặc màn hình thay đổi.": "Pauses when there is no keyboard or mouse input and the screen is also still; resumes when you act or the screen changes.",
   "Nhắc khi quay lâu": "Long recording reminder",
-  "Hiện một thông báo ở khay khi đã quay quá thời gian này.": "Shows a tray notification once the recording passes this length."
+  "Hiện một thông báo ở khay khi đã quay quá thời gian này.": "Shows a tray notification once the recording passes this length.",
+  "Cảnh báo khi máy không theo kịp": "Warn when the machine cannot keep up",
+  "Máy quá tải": "Machine overloaded",
+  "Máy đang không theo kịp. Lần sau hãy quay ở {0}": "The machine cannot keep up. Next time record at {0}",
+  "Video có thể bị khựng vì máy quá tải ({0} giây)": "The video may stutter because the machine was overloaded ({0} s)",
+  "2K (1440p)": "2K (1440p)",
+  "1080p": "1080p",
+  "30 fps": "30 fps",
+  "tắt webcam và hiệu ứng": "turn off the webcam and effects",
+  "đóng bớt ứng dụng đang chạy": "close some running applications"
 }

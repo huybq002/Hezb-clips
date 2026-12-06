@@ -24,6 +24,7 @@ public sealed class SettingsView : Grid
         _startup = new() { Content = Loc.T("Khởi động cùng Windows (chạy ẩn ở khay hệ thống)") },
         _editAfter = new() { Content = Loc.T("Tự mở trình chỉnh sửa ngay sau khi chụp ảnh") },
         _autoCopy = new() { Content = Loc.T("Tự copy ảnh vào clipboard sau mỗi lần chụp") },
+        _warnLag = new() { Content = Loc.T("Cảnh báo khi máy không theo kịp") },
         _clicks = new() { Content = Loc.T("Hiện vòng tròn khi bấm chuột") }, _keys = new() { Content = Loc.T("Hiện phím bấm") }, _cam = new() { Content = Loc.T("Hiện webcam ở góc vùng quay") };
     readonly TextBox _dir = new();
     readonly Dictionary<string, TextBox> _editorKeys = new();
@@ -84,7 +85,7 @@ public sealed class SettingsView : Grid
         _retention.ItemsSource = new[] { Loc.T("Không tự xóa"), Loc.T("Sau 7 ngày"), Loc.T("Sau 30 ngày"), Loc.T("Sau 90 ngày") };
         _retention.SelectedIndex = s.LibraryRetentionDays switch { >= 90 => 3, >= 30 => 2, >= 7 => 1, _ => 0 };
         _sys.IsChecked = s.CaptureSystemAudio; _mic.IsChecked = s.CaptureMicrophone; _startup.IsChecked = s.StartWithWindows;
-        _editAfter.IsChecked = s.OpenEditorAfterCapture; _autoCopy.IsChecked = s.AutoCopyAfterCapture;
+        _editAfter.IsChecked = s.OpenEditorAfterCapture; _autoCopy.IsChecked = s.AutoCopyAfterCapture; _warnLag.IsChecked = s.WarnWhenOverloaded;
         _clicks.IsChecked = s.ShowClicks; _keys.IsChecked = s.ShowKeys; _cam.IsChecked = s.Webcam;
         _dir.Text = s.OutputDir;
         foreach (var tool in EditorShortcuts.Tools)
@@ -191,7 +192,8 @@ public sealed class SettingsView : Grid
         Field(p, Loc.T("Tự dừng sau"), _autoStop, Loc.T("Dừng quay khi đủ thời gian đã quay (không tính lúc tạm dừng). Báo trước 10 giây."));
         Field(p, Loc.T("Tạm dừng khi không thao tác"), _idlePause, Loc.T("Tạm dừng khi không có thao tác bàn phím, chuột và màn hình cũng đứng yên; tiếp tục khi bạn thao tác hoặc màn hình thay đổi."));
         Field(p, Loc.T("Nhắc khi quay lâu"), _longWarn, Loc.T("Hiện một thông báo ở khay khi đã quay quá thời gian này."));
-        Check(p, _sys, 18); Check(p, _mic, 6);
+        Check(p, _warnLag, 18);
+        Check(p, _sys, 8); Check(p, _mic, 6);
         p.Children.Add(new TextBlock { Text = Loc.T("Hiệu ứng mặc định khi quay"), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Text"), Margin = new Thickness(0, 24, 0, 0) });
         Check(p, _clicks, 8); Check(p, _keys, 6); Check(p, _cam, 6);
         p.Children.Add(new TextBlock { Text = Loc.T("Ảnh GIF (tối đa 60 giây, không có âm thanh)"), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Ui.Brush("Text"), Margin = new Thickness(0, 24, 0, 0) });
@@ -330,6 +332,7 @@ public sealed class SettingsView : Grid
         _s.RecordCountdownSeconds = _recCountdown.SelectedIndex switch { 3 => 10, 2 => 5, 1 => 3, _ => 0 };
         _s.AutoStopMinutes = RecordControlBar.AutoStopValues[Math.Max(0, _autoStop.SelectedIndex)];
         _s.IdlePauseSeconds = RecordControlBar.IdlePauseValues[Math.Max(0, _idlePause.SelectedIndex)];
+        _s.WarnWhenOverloaded = _warnLag.IsChecked == true;
         _s.RecordLongWarningMinutes = LongWarnValues[Math.Max(0, _longWarn.SelectedIndex)];
         _s.GifFps = new[] { 10, 15, 20, 30 }[Math.Max(0, _gifFps.SelectedIndex)];
         _s.GifWidth = new[] { 480, 720, 960, 0 }[Math.Max(0, _gifWidth.SelectedIndex)];

@@ -42,6 +42,8 @@ public class AppSettings
     public int AutoStopMinutes { get; set; } = 0;
     /// <summary>Pause when there is no keyboard / mouse input for this many seconds and the screen is static (0 = off).</summary>
     public int IdlePauseSeconds { get; set; } = 0;
+    /// <summary>Warn (toast, tray tooltip, note after saving) when the machine cannot keep up with a recording.</summary>
+    public bool WarnWhenOverloaded { get; set; } = true;
     public int GifFps { get; set; } = 15;
     public int GifWidth { get; set; } = 960;
     public bool ShowClicks { get; set; } = true;

@@ -185,6 +185,9 @@ public sealed class AppController : IDisposable
         });
         _recorder = new VideoRecorder(new WgcFrameSource(), new AudioRecorder(new NAudioInputFactory()),
             () => new FfmpegProcess(_ffmpeg!), _queue, enc, _s);
+#if DEBUG
+        if (int.TryParse(Environment.GetEnvironmentVariable("HEZB_FORCE_LAG"), out var lag)) _recorder.DebugLagMs = lag; // test seam: stall the pump callback by this many ms
+#endif
         _recorder.Finalized += path => _app.Dispatcher.Invoke(() => ShowPopup(path, true, null));
         _recorder.FinalizeFailed += (ex, dir) => _app.Dispatcher.Invoke(() =>
             _tray?.Balloon(Loc.T("Ghép video lỗi"), Loc.T("{0} (file tạm: {1})", ex.Message, dir)));
@@ -481,7 +484,7 @@ public sealed class AppController : IDisposable
                 _gifLimit.Start();
                 _gifStarted = DateTime.UtcNow;
             }
-            _recording = true;
+            _recording = true; _healthToasted = false;
             _bar?.MarkStarted();
             RegisterHotkeys(withPause: true); // the pause hotkey only exists while recording
             _focus?.SetState(recording: true);
@@ -490,7 +493,7 @@ public sealed class AppController : IDisposable
             _monitor?.Dispose();
             _monitor = new RecordingMonitor(_s, _recorder, _tray, req.Region.Width & ~1, req.Region.Height & ~1, watch: !c.Gif,
                 (pause, auto) => ApplyPause(pause, auto), () => _ = StopRecordingAsync(),
-                n => Toast.Show(Loc.T("Sẽ tự dừng sau {0} giây", n)), DbgLogger);
+                n => Toast.Show(Loc.T("Sẽ tự dừng sau {0} giây", n)), OnHealth, DbgLogger);
             _quality = c.Quality;
         }
         catch (Exception ex)
@@ -498,6 +501,20 @@ public sealed class AppController : IDisposable
             Report(Loc.T("Không bắt đầu quay được"), ex);
             _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
         }
+    }
+
+    bool _healthToasted;
+
+    /// <summary>The recording health changed for the first time at this level: log it, and warn once per recording.</summary>
+    void OnHealth(HezbClips.Core.Recording.HealthLevel level)
+    {
+        DbgLogger?.Invoke($"health {level} late={_recorder?.Health.LateRatio:P0}");
+        try { Directory.CreateDirectory(_dataDir); File.AppendAllText(Path.Combine(_dataDir, "log.txt"), $"{DateTime.Now:s} recording health: {level}{Environment.NewLine}"); } catch (Exception) { }
+        if (!_recording || !_s.WarnWhenOverloaded || _healthToasted) return;
+        _healthToasted = true;
+        var fps = _gifMode ? _s.GifFps : _s.Fps;
+        var tip = HezbClips.Core.Recording.PerformanceAdvice.Suggest(_gifMode ? ExportQuality.P1080 : _quality, fps, _effects is not null);
+        Toast.Show(Loc.T("Máy đang không theo kịp. Lần sau hãy quay ở {0}", tip));
     }
 
     // log sink for the debug-only test seams (null in Release builds)
@@ -564,6 +581,9 @@ public sealed class AppController : IDisposable
                 return;
             }
             var notes = new List<string>(r.Warnings);
+            var lagged = _recorder!.Health.OverloadedTime;
+            if (_s.WarnWhenOverloaded && lagged > TimeSpan.Zero)
+                notes.Add(Loc.T("Video có thể bị khựng vì máy quá tải ({0} giây)", Math.Max(1, (int)Math.Round(lagged.TotalSeconds))));
             if (r.PendingUpscaleJob is not null && File.Exists(r.FinalPath))
                 notes.Add(Loc.T("Đang upscale lên {0}p ở nền; file mới sẽ có tên *_{0}p.mp4.", (int)_quality));
             if (File.Exists(r.FinalPath)) ShowPopup(r.FinalPath, true, notes.Count > 0 ? string.Join(" ", notes) : null);

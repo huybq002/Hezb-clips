@@ -38,11 +38,14 @@ sealed class RecordingMonitor : IDisposable
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Action<string>? _log;
     readonly SystemIdleSource _idleSrc = new();
+    readonly Action<HealthLevel> _health;
+    bool _lastOverloaded;
+    void OnLevel(HealthLevel level, TimeSpan at) => _health(level);
     long _lastSecond = -1; bool _longShown; TrayState _lastState = TrayState.Normal;
 
     /// <param name="applyPause">(pause, automatic): pause or resume the recording through the normal pause path.</param>
     public RecordingMonitor(AppSettings s, VideoRecorder rec, TrayHost? tray, int width, int height, bool watch,
-        Action<bool, bool> applyPause, Action stop, Action<int> warn, Action<string>? log = null)
+        Action<bool, bool> applyPause, Action stop, Action<int> warn, Action<HealthLevel> health, Action<string>? log = null)
     {
         _s = s; _rec = rec; _tray = tray; _log = log;
         var opts = new WatchdogOptions(TimeSpan.FromMinutes(watch ? s.AutoStopMinutes : 0), TimeSpan.FromSeconds(watch ? s.IdlePauseSeconds : 0));
@@ -56,6 +59,8 @@ sealed class RecordingMonitor : IDisposable
             _dog.WarnStop += n => { _log?.Invoke($"watchdog WarnStop {n}"); warn(n); };
             _dog.StopRequested += () => { _log?.Invoke("watchdog StopRequested"); stop(); };
         }
+        _health = level => System.Windows.Application.Current.Dispatcher.BeginInvoke(() => health(level));
+        _rec.Health.LevelReached += OnLevel;
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
         UpdateTray();
@@ -66,6 +71,7 @@ sealed class RecordingMonitor : IDisposable
     void Tick()
     {
         _dog?.Tick();
+        _rec.CheckHealth();
         UpdateTray();
         var mins = _s.RecordLongWarningMinutes;
         if (!_longShown && mins > 0 && _rec.RecordedTime >= TimeSpan.FromMinutes(mins))
@@ -82,11 +88,12 @@ sealed class RecordingMonitor : IDisposable
         var state = paused ? TrayState.Paused : TrayState.Recording;
         var t = _rec.RecordedTime;
         // the tooltip changes once a second (or when the state flips), not on every tick
-        if (state == _lastState && (long)t.TotalSeconds == _lastSecond) return;
-        _lastState = state; _lastSecond = (long)t.TotalSeconds;
+        var over = _s.WarnWhenOverloaded && !paused && _rec.Health.State == HealthLevel.Overloaded;
+        if (state == _lastState && (long)t.TotalSeconds == _lastSecond && over == _lastOverloaded) return;
+        _lastState = state; _lastSecond = (long)t.TotalSeconds; _lastOverloaded = over;
         _tray.SetState(state);
         var clock = RecordTimeFormat.Clock(t);
-        _tray.SetTooltip(!paused ? Loc.T("Đang quay {0}", clock) : AutoPaused ? Loc.T("Tự động tạm dừng {0}", clock) : Loc.T("Tạm dừng {0}", clock));
+        _tray.SetTooltip(!paused ? Loc.T("Đang quay {0}", clock) + (over ? " - " + Loc.T("Máy quá tải") : "") : AutoPaused ? Loc.T("Tự động tạm dừng {0}", clock) : Loc.T("Tạm dừng {0}", clock));
         _log?.Invoke($"tray icon={state} tooltip=\"{_tray.Tooltip}\" idle={_idleSrc.SecondsSinceInput():F1}s" + DbgGdi());
     }
 
@@ -100,6 +107,7 @@ sealed class RecordingMonitor : IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        _rec.Health.LevelReached -= OnLevel;
         if (_screen is not null) _rec.FrameObserved -= _screen.Observe;
         _tray?.SetState(TrayState.Normal);
         _tray?.SetTooltip("Hezb Clips");
