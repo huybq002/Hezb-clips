@@ -508,7 +508,7 @@ public sealed class AppController : IDisposable
     /// <summary>The recording health changed for the first time at this level: log it, and warn once per recording.</summary>
     void OnHealth(HezbClips.Core.Recording.HealthLevel level)
     {
-        DbgLogger?.Invoke($"health {level} late={_recorder?.Health.LateRatio:P0}");
+        DbgLogger?.Invoke($"health {level} late={_recorder?.Health.LateRatio:P0} lag={_recorder?.Health.Lag.TotalMilliseconds:F0}ms");
         try { Directory.CreateDirectory(_dataDir); File.AppendAllText(Path.Combine(_dataDir, "log.txt"), $"{DateTime.Now:s} recording health: {level}{Environment.NewLine}"); } catch (Exception) { }
         if (!_recording || !_s.WarnWhenOverloaded || _healthToasted) return;
         _healthToasted = true;

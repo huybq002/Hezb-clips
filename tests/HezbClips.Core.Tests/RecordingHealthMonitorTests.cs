@@ -39,6 +39,17 @@ public class RecordingHealthMonitorTests
     }
 
     [Fact]
+    public void Start_up_stall_is_not_judged()
+    {
+        var (m, raised, run) = Make();
+        m.OnFrame(TimeSpan.Zero, TimeSpan.FromSeconds(1.2)); // ffmpeg start-up blocks the first write
+        m.OnFrame(TimeSpan.FromSeconds(1.2), TimeSpan.Zero);
+        m.Evaluate(TimeSpan.FromSeconds(2));
+        Assert.Empty(raised);
+        Assert.Equal(HealthLevel.Healthy, m.State);
+    }
+
+    [Fact]
     public void Brief_hiccup_does_not_warn()
     {
         var (m, raised, run) = Make();

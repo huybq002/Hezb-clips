@@ -21,14 +21,18 @@ public sealed class RecordingHealthMonitor
     public const double StrugglingRatio = 0.2, OverloadedRatio = 0.5;
     /// <summary>Fewer frames than this in the window: no ratio yet (one hiccup at the start must not warn).</summary>
     public const int MinSamples = 15;
+    /// <summary>Encoder / capture start-up stalls the first frames (the pipe fills before ffmpeg reads): not judged.</summary>
+    public static readonly TimeSpan Warmup = TimeSpan.FromSeconds(2.5);
 
     readonly object _lock = new();
     readonly Queue<(TimeSpan At, bool Late)> _window = new();
     readonly HashSet<HealthLevel> _raised = new();
     TimeSpan _interval = TimeSpan.FromSeconds(1.0 / 30);
+    TimeSpan _lag;
     TimeSpan _first, _prev, _lastUpdate, _calmSince, _overloaded;
     long _count; int _late;
-    bool _hasPrev, _calm;
+    bool _hasPrev, _calm, _warm;
+    TimeSpan _began;
     HealthLevel _state;
 
     /// <summary>A level was reached for the first time in this recording (level, time of the update).</summary>
@@ -38,6 +42,8 @@ public sealed class RecordingHealthMonitor
     /// <summary>Total time spent Overloaded in this recording (including a stretch that is still going on).</summary>
     public TimeSpan OverloadedTime { get { lock (_lock) return _overloaded; } }
     /// <summary>Fraction of late frames in the current window (0 until there are <see cref="MinSamples"/> frames).</summary>
+    /// <summary>How far the pump was behind schedule at the last update.</summary>
+    public TimeSpan Lag { get { lock (_lock) return _lag; } }
     public double LateRatio { get { lock (_lock) return Ratio(); } }
 
     /// <summary>New recording: forget everything.</summary>
@@ -46,7 +52,7 @@ public sealed class RecordingHealthMonitor
         lock (_lock)
         {
             _interval = frameInterval; _window.Clear(); _raised.Clear(); _late = 0; _count = 0;
-            _hasPrev = _calm = false; _state = HealthLevel.Healthy; _overloaded = TimeSpan.Zero;
+            _hasPrev = _calm = _warm = false; _state = HealthLevel.Healthy; _overloaded = TimeSpan.Zero;
             _first = _prev = _lastUpdate = _calmSince = TimeSpan.Zero;
         }
     }
@@ -62,6 +68,8 @@ public sealed class RecordingHealthMonitor
         lock (_lock)
         {
             var late = writeTime > _interval * 1.5;
+            if (!_warm) { _warm = true; _began = at; }
+            if (at - _began < Warmup) { _hasPrev = true; _first = at; _count = 1; _prev = at; _lastUpdate = at; return; }
             if (!_hasPrev) { _hasPrev = true; _first = at; _count = 0; _lastUpdate = at; }
             else if (at - _prev > _interval * 1.5) late = true;
             var lag = at - _first - _interval * _count;
@@ -78,7 +86,7 @@ public sealed class RecordingHealthMonitor
         List<HealthLevel>? fire;
         lock (_lock)
         {
-            if (!_hasPrev) return;
+            if (!_hasPrev || now - _began < Warmup) return;
             fire = Update(now, now - _first - _interval * _count);
         }
         Raise(fire);
@@ -88,6 +96,7 @@ public sealed class RecordingHealthMonitor
 
     List<HealthLevel>? Update(TimeSpan now, TimeSpan lag)
     {
+        _lag = lag;
         if (_state == HealthLevel.Overloaded && now > _lastUpdate) _overloaded += now - _lastUpdate;
         if (now > _lastUpdate) _lastUpdate = now;
         while (_window.Count > 0 && now - _window.Peek().At > Window)
