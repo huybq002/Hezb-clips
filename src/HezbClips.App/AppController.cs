@@ -94,6 +94,7 @@ public sealed class AppController : IDisposable
         // test seam (Debug builds only): open Settings > Nâng cao right away so UI automation needs no mouse
         if (Environment.GetEnvironmentVariable("HEZB_OPEN_ADVANCED") == "1") { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }
         DebugAutoRecord();
+        DebugPdfTest();
 #endif
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
@@ -989,6 +990,20 @@ public sealed class AppController : IDisposable
             }));
         };
         wait.Start();
+    }
+
+    // HEZB_PDF_TEST="a.png;b.png|out.pdf": makes a PDF (A4, 10 mm margin, page numbers) from those images right at start and logs the result to HEZB_LOG.
+    void DebugPdfTest()
+    {
+        var spec = Environment.GetEnvironmentVariable("HEZB_PDF_TEST");
+        if (string.IsNullOrWhiteSpace(spec) || spec.Split('|') is not { Length: 2 } parts) return;
+        try
+        {
+            var res = HezbClips.Core.Documents.PdfExporter.Export(parts[0].Split(';', StringSplitOptions.RemoveEmptyEntries), parts[1],
+                new HezbClips.Core.Documents.PdfOptions(HezbClips.Core.Documents.PdfPageSize.A4, 10, 80, true, "Hezb test"));
+            _dbgLog?.Invoke($"pdf test: {res.Pages} pages, {new FileInfo(res.Path).Length} bytes, skipped {res.Skipped.Count} -> {res.Path}");
+        }
+        catch (Exception ex) { _dbgLog?.Invoke("pdf test failed: " + ex.Message); }
     }
 
     void DebugFlipWindow(System.Drawing.Rectangle region)
