@@ -544,5 +544,14 @@
   "Lỗi tải: ": "Download error: ",
   "Đang thử… (gửi từ \"Hello\" tới {0})": "Testing… (sending the word \"Hello\" to {0})",
   "✓ Kết nối được: Hello → {0}": "✓ Connected: Hello → {0}",
-  "Sao chép": "Copy"
+  "Sao chép": "Copy",
+  "Cửa sổ (W)": "Window (W)",
+  "Bấm vào cửa sổ cần quay · W: về chọn vùng · Esc: thoát chế độ này": "Click the window to record · W: back to region · Esc: leave this mode",
+  "Hiện con trỏ chuột": "Show mouse pointer",
+  "Cửa sổ: {0}": "Window: {0}",
+  "Hiệu ứng chuột/phím/webcam chưa hỗ trợ khi quay cửa sổ.": "Click, key and webcam effects are not supported when recording a window yet.",
+  "Cửa sổ có bảo vệ bản quyền hoặc vẽ bằng GPU riêng có thể ra hình đen.": "Windows with copy protection (DRM) or their own GPU rendering may record as black.",
+  "Cửa sổ đang thu nhỏ: video giữ khung hình cuối": "Window is minimised: the video keeps the last frame",
+  "Cửa sổ đã đóng, đã lưu video": "Window closed, video saved",
+  "Không quay được cửa sổ này": "Cannot record this window"
 }

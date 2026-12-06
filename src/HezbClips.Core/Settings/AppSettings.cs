@@ -54,6 +54,8 @@ public class AppSettings
     public bool ShowClicks { get; set; } = true;
     public bool ShowKeys { get; set; } = false;
     public bool Webcam { get; set; } = false;
+    /// <summary>Window recording: show the mouse pointer in the video (only while it is over the window).</summary>
+    public bool WindowShowCursor { get; set; } = true;
     public WebcamShape WebcamShape { get; set; } = WebcamShape.Circle;
     public WebcamCorner WebcamCorner { get; set; } = WebcamCorner.BottomRight;
     public WebcamSize WebcamSize { get; set; } = WebcamSize.Medium;

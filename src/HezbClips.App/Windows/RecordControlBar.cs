@@ -15,7 +15,7 @@ using HezbClips.Core.Localization;
 namespace HezbClips.App.Windows;
 
 /// <summary>Everything the user picked on the record bar.</summary>
-public record RecordChoices(AudioSources Audio, ExportQuality Quality, bool Gif, int GifFps, int GifWidth, bool Clicks, bool Keys, bool Webcam, WebcamLayout Cam, int AutoStopMinutes, int IdlePauseSeconds);
+public record RecordChoices(AudioSources Audio, ExportQuality Quality, bool Gif, int GifFps, int GifWidth, bool Clicks, bool Keys, bool Webcam, WebcamLayout Cam, int AutoStopMinutes, int IdlePauseSeconds, bool WindowCursor = true);
 
 /// <summary>Bar shown after picking a region: choose audio, quality, GIF options and effects, press Record,
 /// then Pause / Stop. Excluded from screen capture (WDA_EXCLUDEFROMCAPTURE) so it never appears in the video.</summary>
@@ -57,6 +57,8 @@ public sealed class RecordControlBar : Window
     readonly Button _go = new() { Content = Ui.Content(Loc.T("\uE7C8 Quay")), Padding = new Thickness(16, 6, 16, 6), Style = Ui.Style("DangerButton") };
     readonly Button _pause = new() { Content = Ui.Content(Loc.T("\uE769 Tạm dừng")), Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
     readonly Button _cancel = new() { Content = Loc.T("Hủy"), Margin = new Thickness(6, 0, 0, 0) };
+    readonly CheckBox _cursor = new() { Content = Loc.T("Hiện con trỏ chuột"), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush("Text") };
+    readonly bool _windowMode;
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Stopwatch _sw = new();
     readonly System.Drawing.Rectangle _region;
@@ -67,9 +69,11 @@ public sealed class RecordControlBar : Window
     public event Action<bool>? PauseToggled;
     public event Action? Cancelled;
 
-    public RecordControlBar(System.Drawing.Rectangle regionPhysical, AppSettings s)
+    /// <param name="windowTitle">Set when a whole window is recorded: shows its title and replaces the click/keys/webcam effects (which are
+    /// separate windows on the desktop, not part of the captured window) with a note and the cursor option.</param>
+    public RecordControlBar(System.Drawing.Rectangle regionPhysical, AppSettings s, string? windowTitle = null)
     {
-        _region = regionPhysical;
+        _region = regionPhysical; _windowMode = windowTitle is not null;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false;
         SizeToContent = SizeToContent.WidthAndHeight; ShowActivated = false;
         AllowsTransparency = true; Background = Brushes.Transparent;
@@ -98,10 +102,29 @@ public sealed class RecordControlBar : Window
         AutomationProperties.SetName(_autoStop, Loc.T("Tự dừng sau")); AutomationProperties.SetName(_idlePause, Loc.T("Tạm dừng khi không thao tác"));
 
         var options = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var c in new UIElement[] { _sys, _mic, _gif, _quality, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize }) options.Children.Add(c);
+        // window recording: no click / keys / webcam (they are overlays on the desktop, not in the captured window); a cursor option instead
+        var optionControls = _windowMode ? new UIElement[] { _sys, _mic, _gif, _quality, _gifFps, _gifWidth, _cursor }
+            : new UIElement[] { _sys, _mic, _gif, _quality, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize };
+        foreach (var c in optionControls) options.Children.Add(c);
+        _cursor.IsChecked = s.WindowShowCursor;
+        AutomationProperties.SetName(_cursor, Loc.T("Hiện con trỏ chuột"));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var c in new UIElement[] { _autoStop, _idlePause, _dot, _timer, _go, _pause, _cancel }) actions.Children.Add(c);
-        var col = new StackPanel(); col.Children.Add(options); col.Children.Add(actions);
+        var col = new StackPanel();
+        if (_windowMode)
+        {
+            var title = new TextBlock { Text = Loc.T("Cửa sổ: {0}", windowTitle!), Foreground = Ui.Brush("Text"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8), ToolTip = windowTitle };
+            AutomationProperties.SetName(title, "WindowTitle");
+            col.Children.Add(title);
+        }
+        col.Children.Add(options);
+        if (_windowMode)
+            col.Children.Add(new TextBlock
+            {
+                Text = Loc.T("Hiệu ứng chuột/phím/webcam chưa hỗ trợ khi quay cửa sổ.") + "\n" + Loc.T("Cửa sổ có bảo vệ bản quyền hoặc vẽ bằng GPU riêng có thể ra hình đen."),
+                Foreground = Ui.Brush("TextDim"), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0),
+            });
+        col.Children.Add(actions);
         Content = Ui.Card(col, 10);
 
         _gif.Click += (_, _) =>
@@ -165,12 +188,12 @@ public sealed class RecordControlBar : Window
         var a = (_sys.IsChecked == true ? AudioSources.System : 0) | (_mic.IsChecked == true ? AudioSources.Microphone : 0);
         var isGif = _gif.IsChecked == true;
         var choices = new RecordChoices(a, q, isGif, GifFpsValues[Math.Max(0, _gifFps.SelectedIndex)], GifWidthValues[Math.Max(0, _gifWidth.SelectedIndex)],
-            _clicks.IsChecked == true, _keys.IsChecked == true, _cam.IsChecked == true,
+            !_windowMode && _clicks.IsChecked == true, !_windowMode && _keys.IsChecked == true, !_windowMode && _cam.IsChecked == true,
             new WebcamLayout((WebcamShape)Math.Max(0, _camShape.SelectedIndex), (WebcamCorner)Math.Max(0, _camCorner.SelectedIndex), (WebcamSize)Math.Max(0, _camSize.SelectedIndex)),
-            AutoStopValues[Math.Max(0, _autoStop.SelectedIndex)], IdlePauseValues[Math.Max(0, _idlePause.SelectedIndex)]);
+            AutoStopValues[Math.Max(0, _autoStop.SelectedIndex)], IdlePauseValues[Math.Max(0, _idlePause.SelectedIndex)], _cursor.IsChecked == true);
         // the countdown (if any) runs before the recording: options are locked, "Hủy" still works until MarkStarted
         _starting = true;
-        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _autoStop, _idlePause, _go }) c.IsEnabled = false;
+        foreach (var c in new Control[] { _sys, _mic, _quality, _gif, _gifFps, _gifWidth, _clicks, _keys, _cam, _camShape, _camCorner, _camSize, _autoStop, _idlePause, _go, _cursor }) c.IsEnabled = false;
         _timer.Text = Loc.T("Chuẩn bị…");
         RecordClicked?.Invoke(choices);
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
+using HezbClips.Core.Capture;
 
 namespace HezbClips.App.Windows;
 
@@ -67,6 +68,59 @@ public static class WindowFinder
         }
         if (TryBounds(best, out var cr) && cr.Width >= 4 && cr.Height >= 4) return cr;
         return TryBounds(hit, out var tr) ? tr : null;
+    }
+
+    /// <summary>A top-level window chosen for window recording.</summary>
+    public record WindowPick(IntPtr Hwnd, string Title, Rectangle Bounds);
+
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
+    const int GWL_EXSTYLE = -20; const int WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000; const uint GA_ROOT = 2;
+
+    public static string TitleOf(IntPtr h)
+    {
+        var sb = new StringBuilder(256);
+        GetWindowText(h, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    static bool Pickable(IntPtr h, ICollection<IntPtr> ignore)
+    {
+        var sb = new StringBuilder(64); GetClassName(h, sb, sb.Capacity);
+        var ex = GetWindowLong(h, GWL_EXSTYLE);
+        TryBounds(h, out var r);
+        return WindowPickRules.IsPickable(new WindowFacts(IsWindowVisible(h), IsIconic(h), IsCloaked(h), (ex & WS_EX_TOOLWINDOW) != 0,
+            (ex & WS_EX_APPWINDOW) != 0, IsOwnProcess(h), ignore.Contains(h), r.Width, r.Height, sb.ToString()));
+    }
+
+    /// <summary>The top-level window to record at a physical-pixel point: topmost pickable window containing it
+    /// (not ours, not shell, tool, cloaked, minimised or tiny); its root is resolved with GetAncestor(GA_ROOT).</summary>
+    public static WindowPick? PickAt(Point physical, ICollection<IntPtr> ignore)
+    {
+        WindowPick? hit = null;
+        EnumWindows((h, _) =>
+        {
+            if (!TryBounds(h, out var r) || !r.Contains(physical) || !Pickable(h, ignore)) return true;
+            var root = GetAncestor(h, GA_ROOT); if (root == IntPtr.Zero) root = h;
+            hit = new WindowPick(root, TitleOf(root), r);
+            return false;
+        }, IntPtr.Zero);
+        return hit;
+    }
+
+    /// <summary>First pickable top-level window whose title contains the text (case-insensitive); used by the debug seam.</summary>
+    public static WindowPick? FindByTitle(string part)
+    {
+        WindowPick? hit = null;
+        EnumWindows((h, _) =>
+        {
+            var t = TitleOf(h);
+            if (t.Length == 0 || t.IndexOf(part, StringComparison.OrdinalIgnoreCase) < 0 || !Pickable(h, Array.Empty<IntPtr>())) return true;
+            TryBounds(h, out var r);
+            hit = new WindowPick(h, t, r); return false;
+        }, IntPtr.Zero);
+        return hit;
     }
 
     static bool TryBounds(IntPtr h, out Rectangle r)

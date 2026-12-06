@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using HezbClips.Core.Imaging;
+using HezbClips.Core.Localization;
 using Forms = System.Windows.Forms;
 
 namespace HezbClips.App.Windows;
@@ -19,14 +20,32 @@ public static class RegionSelector
 {
     static readonly HashSet<IntPtr> Overlays = new();
 
+    /// <summary>What the user picked: a screen region (physical pixels) or a whole window (record only).</summary>
+    public record Selection(System.Drawing.Rectangle? Region, WindowFinder.WindowPick? Window);
+
+    /// <summary>Shared by the overlays of all monitors: region mode (drag / click a detected area) or window mode (click a window).</summary>
+    sealed class PickMode
+    {
+        public bool Window;
+        public event Action? Changed;
+        public void Set(bool window) { if (Window == window) return; Window = window; Changed?.Invoke(); }
+    }
+
+    /// <summary>Like <see cref="SelectAsync"/>, plus window mode: the "Cửa sổ" chip or the W key switches to picking a window.</summary>
+    public static Task<Selection?> SelectRegionOrWindowAsync() => SelectCoreAsync(null, allowWindow: true);
+
     /// <param name="frozen">Screenshots taken just before selecting, keyed by screen bounds. When given, each overlay shows
     /// its screen's frozen picture (dimmed) so nothing moves while the user picks the region.</param>
-    public static Task<System.Drawing.Rectangle?> SelectAsync(IReadOnlyDictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>? frozen = null)
+    public static async Task<System.Drawing.Rectangle?> SelectAsync(IReadOnlyDictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>? frozen = null)
+        => (await SelectCoreAsync(frozen, allowWindow: false))?.Region;
+
+    static Task<Selection?> SelectCoreAsync(IReadOnlyDictionary<System.Drawing.Rectangle, System.Windows.Media.Imaging.BitmapSource>? frozen, bool allowWindow)
     {
-        var tcs = new TaskCompletionSource<System.Drawing.Rectangle?>();
+        var tcs = new TaskCompletionSource<Selection?>();
         var windows = new List<OverlayWindow>();
+        var mode = allowWindow ? new PickMode() : null;
         Overlays.Clear();
-        void Finish(System.Drawing.Rectangle? r)
+        void Finish(Selection? r)
         {
             if (tcs.Task.IsCompleted) return;
             tcs.TrySetResult(r);
@@ -36,7 +55,7 @@ public static class RegionSelector
         {
             System.Windows.Media.Imaging.BitmapSource? pic = null;
             frozen?.TryGetValue(screen.Bounds, out pic);
-            var w = new OverlayWindow(screen.Bounds, Finish, Overlays, pic);
+            var w = new OverlayWindow(screen.Bounds, Finish, Overlays, pic, mode);
             windows.Add(w);
             w.Closed += (_, _) => Finish(null); // Alt+F4 must not leave the app stuck "busy"
             w.Show();
@@ -53,7 +72,11 @@ public static class RegionSelector
         const uint SWP_SHOWWINDOW = 0x0040;
 
         readonly System.Drawing.Rectangle _bounds;
-        readonly Action<System.Drawing.Rectangle?> _finish;
+        readonly Action<Selection?> _finish;
+        readonly PickMode? _mode;
+        readonly Border _chip = new() { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), Cursor = Cursors.Hand, Background = new SolidColorBrush(Color.FromArgb(230, 27, 28, 34)), BorderThickness = new Thickness(1) };
+        readonly TextBlock _chipText = new() { FontSize = 13, Foreground = Brushes.White };
+        WindowFinder.WindowPick? _hoverWindow;
         readonly Canvas _canvas = new();
         // dark veil over everything EXCEPT the region being picked, so the chosen area stays bright and clear
         readonly System.Windows.Shapes.Path _dim = new() { Fill = new SolidColorBrush(Color.FromArgb(140, 12, 14, 22)), IsHitTestVisible = false };
@@ -64,14 +87,23 @@ public static class RegionSelector
         System.Drawing.Rectangle? _hoverPhysical;
         Point _start; bool _dragging, _moved;
 
-        public OverlayWindow(System.Drawing.Rectangle bounds, Action<System.Drawing.Rectangle?> finish, HashSet<IntPtr> ignore, System.Windows.Media.Imaging.BitmapSource? frozen = null)
+        public OverlayWindow(System.Drawing.Rectangle bounds, Action<Selection?> finish, HashSet<IntPtr> ignore, System.Windows.Media.Imaging.BitmapSource? frozen = null, PickMode? mode = null)
         {
-            _bounds = bounds; _finish = finish; _ignore = ignore;
+            _bounds = bounds; _finish = finish; _ignore = ignore; _mode = mode;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize;
             Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // nearly invisible, but still receives the mouse
             Topmost = true; ShowInTaskbar = false; Cursor = Cursors.Cross;
             WindowStartupLocation = WindowStartupLocation.Manual;
             _canvas.Children.Add(_dim); _canvas.Children.Add(_hover); _canvas.Children.Add(_sel); _canvas.Children.Add(_label);
+            if (_mode is not null)
+            {
+                _chip.Child = _chipText; _canvas.Children.Add(_chip);
+                _chip.MouseLeftButtonDown += (_, e) => e.Handled = true; // no drag from the chip
+                _chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; _mode.Set(!_mode.Window); };
+                _mode.Changed += ApplyMode;
+                _canvas.SizeChanged += (_, _) => PlaceChip();
+                ApplyMode();
+            }
             Content = _canvas;
             if (frozen is not null)
             {
@@ -83,7 +115,33 @@ public static class RegionSelector
             Loaded += (_, _) => { Place(); UpdateDim(null); };
             _canvas.SizeChanged += (_, _) => UpdateDim(_dimHole); // re-cut the veil whenever the real size is known
             MouseLeftButtonDown += OnDown; MouseMove += OnMove; MouseLeftButtonUp += OnUp;
-            KeyDown += (_, e) => { if (e.Key == Key.Escape) _finish(null); };
+            KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                {
+                    if (_mode?.Window == true) _mode.Set(false); // Esc first leaves window mode
+                    else _finish(null);
+                }
+                else if (e.Key == Key.W && _mode is not null) _mode.Set(!_mode.Window);
+            };
+        }
+
+        void PlaceChip()
+        {
+            _chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(_chip, Math.Max(0, (_canvas.ActualWidth - _chip.DesiredSize.Width) / 2)); Canvas.SetTop(_chip, 18);
+        }
+
+        /// <summary>Mode switched (W key or the chip): drop the region/window highlight and update the hint.</summary>
+        void ApplyMode()
+        {
+            var win = _mode!.Window;
+            _hoverWindow = null; _hoverPhysical = null; _dragging = false; _moved = false;
+            _hover.Visibility = _sel.Visibility = _label.Visibility = Visibility.Collapsed; UpdateDim(null);
+            Cursor = win ? Cursors.Hand : Cursors.Cross;
+            _chipText.Text = win ? Loc.T("Bấm vào cửa sổ cần quay · W: về chọn vùng · Esc: thoát chế độ này") : Loc.T("Cửa sổ (W)");
+            _chip.BorderBrush = win ? Ui.Brush("Accent") : Brushes.Transparent;
+            PlaceChip();
         }
 
         Rect? _dimHole;
@@ -111,6 +169,7 @@ public static class RegionSelector
 
         void OnDown(object s, MouseButtonEventArgs e)
         {
+            if (_mode?.Window == true) return; // window mode: a click picks on release
             _start = e.GetPosition(_canvas); _dragging = true; _moved = false; CaptureMouse();
         }
 
@@ -130,8 +189,23 @@ public static class RegionSelector
             UpdateDim(new Rect((vis.X - _bounds.X) / Scale, (vis.Y - _bounds.Y) / Scale, vis.Width / Scale, vis.Height / Scale)); // detected window stays bright
         }
 
+        void UpdateWindowHover(Point dip)
+        {
+            var phys = DpiMath.ToPhysical(dip.X, dip.Y, 0, 0, Scale);
+            var hw = _hoverWindow = WindowFinder.PickAt(new System.Drawing.Point(_bounds.X + phys.X, _bounds.Y + phys.Y), _ignore);
+            var vis = hw is null ? System.Drawing.Rectangle.Empty : System.Drawing.Rectangle.Intersect(hw.Bounds, _bounds);
+            if (vis.IsEmpty) { _hoverWindow = null; _hover.Visibility = _label.Visibility = Visibility.Collapsed; UpdateDim(null); return; }
+            var rc = new Rect((vis.X - _bounds.X) / Scale, (vis.Y - _bounds.Y) / Scale, vis.Width / Scale, vis.Height / Scale);
+            Canvas.SetLeft(_hover, rc.X); Canvas.SetTop(_hover, rc.Y); _hover.Width = rc.Width; _hover.Height = rc.Height; _hover.Visibility = Visibility.Visible;
+            UpdateDim(rc);
+            var t = hw!.Title.Length > 60 ? hw.Title[..60] + "…" : hw.Title;
+            _label.Text = $"{(t.Length > 0 ? t + " · " : "")}{hw.Bounds.Width} x {hw.Bounds.Height}";
+            Canvas.SetLeft(_label, rc.X); Canvas.SetTop(_label, Math.Max(0, rc.Y - 22)); _label.Visibility = Visibility.Visible;
+        }
+
         void OnMove(object s, MouseEventArgs e)
         {
+            if (_mode?.Window == true) { UpdateWindowHover(e.GetPosition(_canvas)); return; }
             if (!_dragging) { UpdateHover(e.GetPosition(_canvas)); return; }
             var cur = e.GetPosition(_canvas);
             if (!_moved && (Math.Abs(cur.X - _start.X) > 4 || Math.Abs(cur.Y - _start.Y) > 4))
@@ -149,18 +223,24 @@ public static class RegionSelector
 
         void OnUp(object s, MouseButtonEventArgs e)
         {
+            if (_mode?.Window == true)
+            {
+                UpdateWindowHover(e.GetPosition(_canvas));
+                if (_hoverWindow is { } w) _finish(new Selection(null, w));
+                return;
+            }
             if (!_dragging) return;
             _dragging = false; ReleaseMouseCapture();
             if (!_moved)
             {
                 // plain click: take the auto-detected window/frame under the cursor
-                if (_hoverPhysical is { } auto) _finish(auto);
+                if (_hoverPhysical is { } auto) _finish(new Selection(auto, null));
                 return;
             }
             var r = Current(e.GetPosition(_canvas));
             var phys = DpiMath.ToPhysical(r.X, r.Y, r.Width, r.Height, Scale);
             if (phys.Width < 16 || phys.Height < 16) { _sel.Visibility = _label.Visibility = Visibility.Collapsed; UpdateDim(null); return; }
-            _finish(new System.Drawing.Rectangle(_bounds.X + phys.X, _bounds.Y + phys.Y, phys.Width, phys.Height));
+            _finish(new Selection(new System.Drawing.Rectangle(_bounds.X + phys.X, _bounds.Y + phys.Y, phys.Width, phys.Height), null));
         }
     }
 }

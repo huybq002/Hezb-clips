@@ -483,19 +483,32 @@ public sealed class AppController : IDisposable
         var barShown = false;
         try
         {
-            var picked = await RegionSelector.SelectAsync();
-            if (picked is null) return;
-            // the frame source captures one screen: record only the part on that screen, with even sizes for the encoder
-            var mon = System.Windows.Forms.Screen.FromRectangle(picked.Value).Bounds;
-            var rec = System.Drawing.Rectangle.Intersect(picked.Value, mon);
-            rec = new System.Drawing.Rectangle(rec.X, rec.Y, rec.Width & ~1, rec.Height & ~1);
-            if (rec.Width < 16 || rec.Height < 16) return;
-            // grey out everything outside the chosen region and outline it, until the recording ends
-            _focus = RegionFocusOverlay.Show(rec);
-            var bar = new RecordControlBar(rec, _s);
+            var sel = await RegionSelector.SelectRegionOrWindowAsync();
+            if (sel is null) return;
+            WindowTarget? win = null;
+            System.Drawing.Rectangle rec;
+            if (sel.Window is { } pw)
+            {
+                // window mode: the output size is fixed now, from what Windows Graphics Capture reports for this window
+                try { var (ww, wh) = WgcWindowFrameSource.QuerySize(pw.Hwnd); win = new WindowTarget(pw, ww, wh); }
+                catch (Exception ex) { DbgLogger?.Invoke("window pick failed: " + ex.Message); Toast.Show(Loc.T("Không quay được cửa sổ này")); return; }
+                rec = new System.Drawing.Rectangle(pw.Bounds.X, pw.Bounds.Y, win.W, win.H); // only used to place the record bar
+            }
+            else
+            {
+                var picked = sel.Region!.Value;
+                // the frame source captures one screen: record only the part on that screen, with even sizes for the encoder
+                var mon = System.Windows.Forms.Screen.FromRectangle(picked).Bounds;
+                rec = System.Drawing.Rectangle.Intersect(picked, mon);
+                rec = new System.Drawing.Rectangle(rec.X, rec.Y, rec.Width & ~1, rec.Height & ~1);
+                if (rec.Width < 16 || rec.Height < 16) return;
+                // grey out everything outside the chosen region and outline it, until the recording ends
+                _focus = RegionFocusOverlay.Show(rec);
+            }
+            var bar = new RecordControlBar(rec, _s, win?.Pick.Title is { } t ? (t.Length > 0 ? t : win.Pick.Hwnd.ToString()) : null);
             _bar = bar;
             if (gif) bar.PresetGif();
-            bar.RecordClicked += c => StartRecording(rec, c);
+            bar.RecordClicked += c => StartRecording(rec, c, win);
             bar.StopClicked += () => _ = StopRecordingAsync();
             bar.PauseToggled += p => ApplyPause(p);
             bar.Cancelled += () => bar.Close();
@@ -514,25 +527,42 @@ public sealed class AppController : IDisposable
         finally { _busy = false; if (!barShown) { CloseFocus(); RestoreMain(); } } // with the bar up, main stays hidden until stop/cancel
     }
 
+    /// <summary>A window picked for window recording and the fixed output size its video gets.</summary>
+    sealed record WindowTarget(WindowFinder.WindowPick Pick, int W, int H);
+
+    WgcWindowFrameSource? _winSource;
+    WindowWatcher? _winWatch;
+    bool _winGone;
+
     bool _gifMode;
     System.Windows.Threading.DispatcherTimer? _gifLimit;
 
     CancellationTokenSource? _countCts;
 
     /// <summary>Record clicked: after the optional 3-2-1 (during which the audio devices warm up), start recording.</summary>
-    async void StartRecording(System.Drawing.Rectangle region, RecordChoices c)
+    async void StartRecording(System.Drawing.Rectangle region, RecordChoices c, WindowTarget? win = null)
     {
         try
         {
             // remember what the user picked for next time
             _s.AutoStopMinutes = c.AutoStopMinutes; _s.IdlePauseSeconds = c.IdlePauseSeconds; _s.GifFps = c.GifFps; _s.GifWidth = c.GifWidth; _s.ShowClicks = c.Clicks; _s.ShowKeys = c.Keys; _s.Webcam = c.Webcam; _s.WebcamShape = c.Cam.Shape; _s.WebcamCorner = c.Cam.Corner; _s.WebcamSize = c.Cam.Size;
             if (!c.Gif) { _s.VideoQuality = c.Quality; _s.CaptureSystemAudio = c.Audio.HasFlag(AudioSources.System); _s.CaptureMicrophone = c.Audio.HasFlag(AudioSources.Microphone); }
+            if (win is not null) _s.WindowShowCursor = c.WindowCursor;
             try { _store.Save(_s); } catch (Exception) { /* not worth failing the recording over */ }
+
+            // window recording: the frame source is made per recording; its output size is the window's size (position ignored)
+            IVideoFrameSource? src = null;
+            var reqRegion = region;
+            if (win is not null)
+            {
+                _winSource = new WgcWindowFrameSource(win.Pick.Hwnd, c.WindowCursor) { Log = DbgLogger };
+                src = _winSource; reqRegion = new System.Drawing.Rectangle(0, 0, win.W, win.H);
+            }
 
             // GIF: native-size capture at the chosen fps, no audio, no upscale; converted to .gif on stop and capped at 60 s.
             var req = c.Gif
-                ? new RecordRequest(region, c.GifFps, AudioSources.None, ExportQuality.P1080, RecordMode.Background, SkipUpscale: true)
-                : new RecordRequest(region, _s.Fps, c.Audio, c.Quality, ModeSelector.Choose(_profile, c.Quality, _s.VideoMode));
+                ? new RecordRequest(reqRegion, c.GifFps, AudioSources.None, ExportQuality.P1080, RecordMode.Background, SkipUpscale: true, Source: src)
+                : new RecordRequest(reqRegion, _s.Fps, c.Audio, c.Quality, ModeSelector.Choose(_profile, c.Quality, _s.VideoMode), Source: src);
             var seconds = Math.Clamp(_s.RecordCountdownSeconds, 0, 30);
             if (seconds > 0)
             {
@@ -540,21 +570,22 @@ public sealed class AppController : IDisposable
                 var cts = _countCts = new CancellationTokenSource();
                 var begun = false;
                 // the recorder needs ~0.4 s to get going: start it just before "0" so the first frame is there when the countdown ends
-                var finished = await Countdown.RunAsync(seconds, Loc.T("Chuẩn bị để quay…"), cts.Token, leadMs: 400, onLead: () => { begun = true; BeginRecording(region, c, req); });
+                var finished = await Countdown.RunAsync(seconds, Loc.T("Chuẩn bị để quay…"), cts.Token, leadMs: 400, onLead: () => { begun = true; BeginRecording(region, c, req, win); });
                 if (_countCts == cts) _countCts = null;
                 if (!finished && !begun) _recorder.DiscardAudio();
                 return;
             }
-            BeginRecording(region, c, req);
+            BeginRecording(region, c, req, win);
         }
         catch (Exception ex)
         {
             Report(Loc.T("Không bắt đầu quay được"), ex);
+            _winSource = null;
             _recorder?.DiscardAudio(); _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
         }
     }
 
-    void BeginRecording(System.Drawing.Rectangle region, RecordChoices c, RecordRequest req)
+    void BeginRecording(System.Drawing.Rectangle region, RecordChoices c, RecordRequest req, WindowTarget? win = null)
     {
         try
         {
@@ -571,7 +602,8 @@ public sealed class AppController : IDisposable
             _bar?.MarkStarted();
             RegisterHotkeys(withPause: true); // the pause hotkey only exists while recording
             _focus?.SetState(recording: true);
-            StartEffects(region, c);
+            if (win is null) StartEffects(region, c); // window mode: these overlays are not part of the captured window
+            else StartWindowWatch(win);
             _tray?.SetRecording(true);
             _monitor?.Dispose();
             _monitor = new RecordingMonitor(_s, _recorder, _tray, req.Region.Width & ~1, req.Region.Height & ~1, watch: !c.Gif,
@@ -582,8 +614,35 @@ public sealed class AppController : IDisposable
         catch (Exception ex)
         {
             Report(Loc.T("Không bắt đầu quay được"), ex);
+            _winSource = null;
             _bar?.Close(); _bar = null; CloseFocus(); RestoreMain();
         }
+    }
+
+    /// <summary>Window recording: watch for minimise / restore / close. A destroyed window stops the recording through the normal path.</summary>
+    void StartWindowWatch(WindowTarget win)
+    {
+        _winGone = false;
+        _winWatch?.Dispose();
+        var w = new WindowWatcher(win.Pick.Hwnd);
+        _winWatch = w;
+        w.Minimised += () => { DbgLogger?.Invoke("window minimised"); Toast.Show(Loc.T("Cửa sổ đang thu nhỏ: video giữ khung hình cuối")); };
+        w.Restored += () => DbgLogger?.Invoke("window restored");
+        w.Destroyed += OnWindowGone;
+        if (_winSource is { } src)
+        {
+            src.Closed += () => _app.Dispatcher.BeginInvoke(OnWindowGone);
+            src.ContentResized += (cw, ch) => DbgLogger?.Invoke($"window content resized {cw}x{ch}");
+        }
+    }
+
+    async void OnWindowGone()
+    {
+        if (!_recording || _winGone) return;
+        _winGone = true;
+        DbgLogger?.Invoke("window gone: stopping");
+        await StopRecordingAsync();
+        Toast.Show(Loc.T("Cửa sổ đã đóng, đã lưu video"));
     }
 
     bool _healthToasted;
@@ -651,6 +710,7 @@ public sealed class AppController : IDisposable
         var wasGif = _gifMode; _gifMode = false;
         _tray?.SetRecording(false);
         _monitor?.Dispose(); _monitor = null;
+        _winWatch?.Dispose(); _winWatch = null;
         StopEffects();
         _bar?.Close(); _bar = null; CloseFocus();
         try
@@ -673,7 +733,7 @@ public sealed class AppController : IDisposable
             else _tray?.Balloon("Hezb Clips", Loc.T("Đang ghép video (upscale phần cuối ở nền). Sẽ báo khi xong."));
         }
         catch (Exception ex) { Report(Loc.T("Lỗi khi dừng quay"), ex); }
-        finally { _busy = false; RestoreMain(); }
+        finally { _busy = false; _winSource = null; RestoreMain(); }
     }
 
     // effects drawn on screen during recording (click ripples, key badges, webcam) — filled in by RecordingEffects
@@ -965,6 +1025,7 @@ public sealed class AppController : IDisposable
         if (!string.IsNullOrEmpty(logPath))
             _dbgLog = m => { try { File.AppendAllText(logPath, $"{t0.Elapsed.TotalSeconds,7:F2}s {m}{Environment.NewLine}"); } catch (Exception) { } };
         ColorPickerSession.DebugLog = _dbgLog; // the picker logs the sampled pixel and loupe position (HEZB_LOG)
+        if (Environment.GetEnvironmentVariable("HEZB_AUTOREC_WINDOW") is { Length: > 0 } wspec) { DebugAutoRecordWindow(wspec); return; }
         if (string.IsNullOrWhiteSpace(spec)) return;
         var p = spec.Split(',').Select(v => int.Parse(v.Trim())).ToArray();
         var region = new System.Drawing.Rectangle(p[0], p[1], p[2] & ~1, p[3] & ~1);
@@ -987,6 +1048,39 @@ public sealed class AppController : IDisposable
             _ = Task.Delay(TimeSpan.FromSeconds(seconds + _s.RecordCountdownSeconds)).ContinueWith(_ => _app.Dispatcher.Invoke(async () =>
             {
                 if (_recording) { _dbgLog?.Invoke("autorec timeout stop"); await StopRecordingAsync(); }
+                _dbgLog?.Invoke("autorec done; exit");
+                _app.Shutdown();
+            }));
+        };
+        wait.Start();
+    }
+
+    // HEZB_AUTOREC_WINDOW="<title substring>,<seconds>[,cursor0|cursor1]": records that window right away (no UI) and stops after <seconds>;
+    // the source and the window watcher log their events (found, size, resize, minimise, closed) to HEZB_LOG.
+    void DebugAutoRecordWindow(string spec)
+    {
+        var parts = spec.Split(',').Select(v => v.Trim()).ToList();
+        var cursor = true;
+        if (parts.Count > 2 && parts[^1].StartsWith("cursor", StringComparison.OrdinalIgnoreCase)) { cursor = parts[^1].EndsWith('1'); parts.RemoveAt(parts.Count - 1); }
+        var seconds = int.Parse(parts[^1]); parts.RemoveAt(parts.Count - 1);
+        var title = string.Join(",", parts);
+        _s.RecordCountdownSeconds = 0;
+        var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        wait.Tick += (_, _) =>
+        {
+            if (_recorder is null) return; // hardware detection still running
+            wait.Stop();
+            var pick = WindowFinder.FindByTitle(title);
+            if (pick is null) { _dbgLog?.Invoke($"autorec-window: no window matching '{title}'"); _app.Shutdown(); return; }
+            var (w, h) = WgcWindowFrameSource.QuerySize(pick.Hwnd);
+            _dbgLog?.Invoke($"autorec-window: found hwnd={pick.Hwnd} title='{pick.Title}' bounds={pick.Bounds} output={w}x{h} cursor={cursor}");
+            var win = new WindowTarget(pick, w, h);
+            var c = new RecordChoices(AudioSources.System, _s.VideoQuality, false, _s.GifFps, _s.GifWidth, false, false, false,
+                new HezbClips.Core.Settings.WebcamLayout(_s.WebcamShape, _s.WebcamCorner, _s.WebcamSize), 0, 0, cursor);
+            StartRecording(pick.Bounds, c, win);
+            _ = Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_ => _app.Dispatcher.Invoke(async () =>
+            {
+                if (_recording) { _dbgLog?.Invoke("autorec-window timeout stop"); await StopRecordingAsync(); }
                 _dbgLog?.Invoke("autorec done; exit");
                 _app.Shutdown();
             }));
