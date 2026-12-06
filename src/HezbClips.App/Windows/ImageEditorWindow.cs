@@ -116,7 +116,15 @@ public sealed partial class ImageEditorWindow : Window
         SelectTool(Tool.Rect); SelectColor(Palette[0].Hex);
         PreviewKeyDown += OnKey;
         Closing += OnClosing;
-        Loaded += (_, _) => { ApplyZoom(); Hud("", Loc.T("Ảnh đã sẵn sàng để chỉnh sửa. Chọn công cụ và kéo trên ảnh.")); };
+        Loaded += (_, _) =>
+        {
+            ApplyZoom(); Hud("", Loc.T("Ảnh đã sẵn sàng để chỉnh sửa. Chọn công cụ và kéo trên ảnh."));
+#if DEBUG
+            // test seam: HEZB_OCR_TEST=pick opens the "Copy chữ" bar with the whole picture selected (UI automation then drives the language box and the button)
+            if (Environment.GetEnvironmentVariable("HEZB_OCR_TEST") == "pick")
+                Dispatcher.BeginInvoke(new Action(() => { StartOcrPick(); SelectAllForOcr(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+#endif
+        };
     }
 
     // ---------- toolbar ----------

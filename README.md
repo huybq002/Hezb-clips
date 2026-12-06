@@ -4,7 +4,7 @@
 
 - Chụp vùng, toàn màn hình, cửa sổ, chụp trễ, chụp cuộn trang, chụp cả trang qua tiện ích trình duyệt, ghim ảnh lên màn hình.
 - Quay video (1080p / 2K / 4K), GIF, âm thanh hệ thống và mic, vòng tròn click, hiện phím bấm, webcam (tròn / bo góc / 16:9, chọn góc và kích thước).
-- Trình chỉnh sửa ảnh: bút, mũi tên, hình, chữ, số, làm mờ, cắt, hoàn tác nhiều bước, copy chữ trong ảnh (OCR tiếng Việt và tiếng Anh), che thông tin nhạy cảm.
+- Trình chỉnh sửa ảnh: bút, mũi tên, hình, chữ, số, làm mờ, cắt, hoàn tác nhiều bước, copy chữ trong ảnh (OCR tiếng Việt, tiếng Anh, tiếng Trung, Nhật, Hàn; dịch trực tuyến tùy chọn, tắt mặc định), che thông tin nhạy cảm.
 - Thư viện có tìm kiếm, gắn sao, thẻ.
 - Quay: biểu tượng khay đổi màu khi đang quay và hiện thời gian, tự dừng sau một khoảng thời gian, tự tạm dừng khi không thao tác, cảnh báo khi máy không theo kịp.
 - Công cụ trên màn hình: chọn màu (HEX / RGB / HSL) và thước đo pixel.
@@ -43,6 +43,12 @@ Installer chưa ký số: Windows SmartScreen hiện "More info → Run anyway".
 
 Nhận dạng chữ dùng Tesseract với dữ liệu `vie` + `eng` (~4,6 MB, tessdata_fast). Installer tải về `<thư mục cài>\tools\tessdata`;
 nếu chưa có, ứng dụng tự tải lần đầu bấm "Copy chữ" vào `%LOCALAPPDATA%\HezbClips\tessdata` (kiểm tra SHA-256). Không có mạng thì dùng OCR của Windows (chữ có dấu có thể sai).
+
+Thêm `chi_sim`, `chi_tra`, `jpn`, `kor` (mỗi tệp 1,5–3 MB): tải khi bạn đánh dấu ngôn ngữ trong Cài đặt > Ảnh hoặc chọn ngôn ngữ trên thanh "Copy chữ" lần đầu (kiểm tra SHA-256). Danh sách, kích thước và mã băm nằm trong `OcrData.All`; installer chỉ kèm `vie` + `eng`.
+
+### Dịch (tùy chọn)
+
+Tắt mặc định. Bật trong Cài đặt > Ảnh > Dịch rồi chọn DeepL (khóa của bạn) hoặc một máy chủ LibreTranslate. Khi bấm "Dịch", chỉ đoạn chữ vừa copy được gửi tới dịch vụ đó (lần đầu có hộp thoại xác nhận). Khóa API được mã hóa bằng Windows DPAPI trong `settings.json`.
 
 ## Giấy phép
 

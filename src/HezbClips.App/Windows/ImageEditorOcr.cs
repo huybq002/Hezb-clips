@@ -71,6 +71,13 @@ public sealed partial class ImageEditorWindow
 
     double _ocrShown;
 
+#if DEBUG
+    internal static void DebugLog(string line)
+    {
+        if (Environment.GetEnvironmentVariable("HEZB_LOG") is { Length: > 0 } f) try { File.AppendAllText(f, line + "\n"); } catch (IOException) { }
+    }
+#endif
+
     /// <summary>PNG bytes of the picture enlarged by <paramref name="scale"/> (1 = as is).</summary>
     static byte[] EncodePng(BitmapSource src, double scale)
     {
@@ -91,6 +98,12 @@ public sealed partial class ImageEditorWindow
         // only letters/digits and normal punctuation: border marks, icons and stray symbols are dropped
         var text = OcrTextCleaner.Clean(r.Lines.Select(l => l.Words.Select(w => w.Text)), Environment.NewLine);
         if (string.IsNullOrWhiteSpace(text)) { Hud("", region is null ? Loc.T("Không tìm thấy chữ trong ảnh") : Loc.T("Không tìm thấy chữ trong vùng đã chọn"), ok: false); return; }
+#if DEBUG
+        DebugLog("raw " + string.Join(" / ", r.Lines.Select(l => string.Join("¦", l.Words.Select(w => w.Text))))); // test seam: words as the engine returned them
+#endif
+#if DEBUG
+        DebugLog($"ocr[{languages ?? _svc.Settings.OcrLanguages}] {text.Replace("\r", "").Replace("\n", "|")}"); // test seam: HEZB_LOG receives the recognised text
+#endif
         var lines = text.Split('\n').Length;
         var where = region is null ? Loc.T("cả ảnh") : Loc.T("vùng chọn");
         try { Clipboard.SetText(text); Done(b, Loc.T("Đã copy chữ"), Loc.T("Đã copy {0} ký tự ({1} dòng, {2}) vào clipboard", text.Length, lines, where)); OfferTranslate(text); }

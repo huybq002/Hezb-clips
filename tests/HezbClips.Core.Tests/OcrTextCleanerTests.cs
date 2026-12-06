@@ -62,6 +62,14 @@ public class OcrTextCleanerTests
         Assert.Equal("你好，世界", OcrTextCleaner.CleanLine(new[] { "你 好，", "世 界" })); // spaces inside a word too
     }
 
+    [Fact] public void Lone_ascii_punctuation_after_cjk_becomes_the_full_width_mark()
+    {
+        Assert.Equal("你好，世界。", OcrTextCleaner.CleanLine(new[] { "你", "好", ",", "世", "界", "。" }));
+        Assert.Equal("你好。", OcrTextCleaner.CleanLine(new[] { "你好", "." }));
+        Assert.Equal("Hello world", OcrTextCleaner.CleanLine(new[] { "Hello", ",", "world" }.Where(x => x != ",")));
+        Assert.Equal("Hello", OcrTextCleaner.CleanLine(new[] { "Hello", "," })); // after Latin text a lone mark is still noise
+    }
+
     [Fact] public void Mixed_latin_and_cjk_keeps_spaces_around_latin_words()
     {
         Assert.Equal("打开 Hezb Clips 工具", OcrTextCleaner.CleanLine(W("打开 Hezb Clips 工具")));

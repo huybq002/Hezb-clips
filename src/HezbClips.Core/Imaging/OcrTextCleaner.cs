@@ -15,6 +15,8 @@ public static class OcrTextCleaner
     // CJK punctuation kept as well: 。、，！？：；「」『』（）《》【】〈〉·…ー〜～ and the full-width ASCII forms (U+FF01..FF5E)
     const string CjkPunct = "。、，！？：；「」『』（）《》【】〈〉〔〕·・…ー〜～﹁﹂﹃﹄";
 
+    const string AsciiToFullWidth = ",.;:!?", AsciiToFullWidthMap = "，。；：！？";
+
     static bool Alnum(char c) => char.IsLetterOrDigit(c);
     static bool IsCjkPunct(char c) => CjkPunct.Contains(c) || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c) || c is >= '、' and <= '〃';
 
@@ -29,6 +31,9 @@ public static class OcrTextCleaner
         var tokens = new List<string>();
         foreach (var raw in words)
         {
+            // Tesseract often returns the comma / full stop after Chinese or Japanese text as a lone ASCII token: it is the full-width mark
+            if (tokens.Count > 0 && raw.Trim() is { Length: 1 } p && AsciiToFullWidth.IndexOf(p[0]) >= 0 && IsSpacelessScript(tokens[^1][^1]))
+            { tokens.Add(AsciiToFullWidthMap[AsciiToFullWidth.IndexOf(p[0])].ToString()); continue; }
             var t = Trim(raw);
             if (t.Length == 0) continue;
             if (!t.Any(Alnum)) { if (t.All(IsCjkPunct)) tokens.Add(t); continue; } // pure symbols, except CJK punctuation which is text

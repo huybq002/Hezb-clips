@@ -102,11 +102,17 @@ public sealed class TranslateWindow : Window
             var result = await _translator.TranslateAsync(_text, Target(), cts.Token);
             if (cts.IsCancellationRequested) return;
             _out.Text = result; _copy.IsEnabled = result.Length > 0; _busy.Text = "";
+#if DEBUG
+            ImageEditorWindow.DebugLog($"translate[{Target()}] {result.Replace("\r", "").Replace("\n", "|")}");
+#endif
         }
         catch (OperationCanceledException) { }
         catch (TranslateException ex) when (!cts.IsCancellationRequested)
         {
             _busy.Text = ""; _out.Text = ""; _error.Text = ex.Message; _error.Visibility = Visibility.Visible;
+#if DEBUG
+            ImageEditorWindow.DebugLog($"translate-error[{ex.Kind} {ex.Status}] {ex.Message}");
+#endif
         }
         catch (Exception ex) when (!cts.IsCancellationRequested)
         {
