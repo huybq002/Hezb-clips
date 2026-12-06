@@ -42,7 +42,6 @@ public sealed class PdfExportWindow : Window
         _up = SmallButton("", Loc.T("Lên"), () => Move(-1));
         _down = SmallButton("", Loc.T("Xuống"), () => Move(1));
         _remove = SmallButton("", Loc.T("Bỏ khỏi PDF"), RemoveSelected);
-        FillList(0);
         _list.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Delete) { RemoveSelected(); e.Handled = true; } };
 
         _size.Items.Add(Loc.T("Kích thước gốc")); _size.Items.Add("A4"); _size.Items.Add("Letter"); _size.SelectedIndex = 1;
@@ -91,7 +90,7 @@ public sealed class PdfExportWindow : Window
         if (ignoredNonImages > 0) col.Children.Add(new TextBlock { Text = Loc.T("Bỏ qua {0} video/GIF", ignoredNonImages), Foreground = Ui.Brush("Accent"), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) });
         col.Children.Add(_bar); col.Children.Add(_status); col.Children.Add(_doneRow); col.Children.Add(buttons);
         Content = col;
-        UpdateButtons();
+        FillList(0);
         _list.SelectionChanged += (_, _) => UpdateButtons();
         Closing += (_, e) => { if (_cts is not null) { _cts.Cancel(); e.Cancel = true; } }; // let the export finish cancelling first
     }
