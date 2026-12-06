@@ -8,6 +8,8 @@
 - Thư viện có tìm kiếm, gắn sao, thẻ.
 - Quay: biểu tượng khay đổi màu khi đang quay và hiện thời gian, tự dừng sau một khoảng thời gian, tự tạm dừng khi không thao tác, cảnh báo khi máy không theo kịp.
 - Công cụ trên màn hình: chọn màu (HEX / RGB / HSL) và thước đo pixel.
+- Xuất nhiều ảnh thành một file PDF (chọn nhiều ảnh trong thư viện, hoặc gom ảnh vừa chụp qua nút "Thêm vào PDF").
+- OCR tiếng Việt, tiếng Anh, tiếng Trung (giản thể, phồn thể), tiếng Nhật và tiếng Hàn; tuỳ chọn dịch văn bản vừa copy (gửi tới DeepL hoặc máy chủ LibreTranslate của bạn, tắt mặc định).
 - Giao diện tiếng Việt và tiếng Anh (Cài đặt > Giao diện > Ngôn ngữ), tự cập nhật qua GitHub (Cài đặt > Nâng cao).
 
 Yêu cầu: Windows 10 (19041) trở lên, 64-bit.
