@@ -492,7 +492,7 @@
   "Không tạo được PDF: ": "Could not create the PDF: ",
   "\ue8a5 Thêm vào PDF": "\ue8a5 Add to PDF",
   "\ue73e Đã thêm": "\ue73e Added",
-  "Khóa API không đúng hoặc không có quyền (lỗi {0}). Kiểm tra lại khóa trong Cài đặt > Ảnh > Dịch.": "The API key is wrong or not allowed (error {0}). Check the key in Settings > Image > Translate.",
+  "Khóa API không đúng hoặc không có quyền (lỗi {0}). Kiểm tra lại khóa trong Cài đặt > Ảnh > Dịch.": "The API key is wrong or not allowed (error {0}). Check the key in Settings > Images > Translate.",
   "Dịch quá nhiều lần liên tiếp hoặc hết hạn mức tạm thời (lỗi 429). Thử lại sau ít phút.": "Too many requests or the quota is temporarily used up (error 429). Try again in a few minutes.",
   "Đã hết hạn mức ký tự của DeepL (lỗi 456). Chờ sang kỳ mới hoặc nâng gói.": "The DeepL character quota is used up (error 456). Wait for the next period or upgrade the plan.",
   "Dịch vụ từ chối yêu cầu (lỗi {0}).": "The service rejected the request (error {0}).",

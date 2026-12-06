@@ -107,7 +107,14 @@ public sealed partial class ImageEditorWindow
         var lines = text.Split('\n').Length;
         var where = region is null ? Loc.T("cả ảnh") : Loc.T("vùng chọn");
         try { Clipboard.SetText(text); Done(b, Loc.T("Đã copy chữ"), Loc.T("Đã copy {0} ký tự ({1} dòng, {2}) vào clipboard", text.Length, lines, where)); OfferTranslate(text); }
-        catch (Exception) { Hud("", Loc.T("Clipboard đang bận, thử lại"), ok: false); }
+        catch (Exception)
+        {
+            Hud("", Loc.T("Clipboard đang bận, thử lại"), ok: false);
+#if DEBUG
+            DebugLog("clipboard-busy"); // test seam: the clipboard is unavailable while the screen is locked; still offer the translate chip so the flow can be tested
+            if (Environment.GetEnvironmentVariable("HEZB_OCR_TEST") == "pick") OfferTranslate(text);
+#endif
+        }
     }
 
     async Task RedactAsync(Button? b)

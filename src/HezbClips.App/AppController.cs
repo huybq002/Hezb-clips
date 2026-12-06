@@ -93,6 +93,8 @@ public sealed class AppController : IDisposable
 #if DEBUG
         // test seam (Debug builds only): open Settings > Nâng cao right away so UI automation needs no mouse
         if (Environment.GetEnvironmentVariable("HEZB_OPEN_ADVANCED") == "1") { OpenSettings(); _main?.ShowSettings(Loc.T("Nâng cao")); }
+        // HEZB_OPEN_SECTION=ocr opens Settings > Ảnh (OCR languages and translation)
+        if (Environment.GetEnvironmentVariable("HEZB_OPEN_SECTION") == "image") { OpenSettings(); _main?.ShowSettings(Loc.T("Ảnh")); }
         DebugAutoRecord();
         DebugPdfTest();
 #endif

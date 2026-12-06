@@ -23,7 +23,7 @@ sealed class OcrTranslatePanel
     readonly CheckBox _tEnable = new() { Content = Loc.T("Bật dịch (gửi văn bản tới dịch vụ bên ngoài)") };
     readonly ComboBox _tProvider = new(), _tTarget = new();
     readonly TextBox _tUrl = new();
-    readonly PasswordBox _tKey = new();
+    readonly PasswordBox _tKey = new() { Padding = new Thickness(10, 8, 10, 8), BorderThickness = new Thickness(1), BorderBrush = Ui.Brush("Border"), Background = Ui.Brush("Surface"), Foreground = Ui.Brush("Text") };
     readonly TextBlock _tKeyNote = new() { Foreground = Ui.Brush("Disabled"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
     readonly TextBlock _tTest = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), FontSize = 12 };
     readonly StackPanel _tUrlRow = new();
