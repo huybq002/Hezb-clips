@@ -29,6 +29,11 @@ public class AppSettings
     public string HotkeyDelayShot { get; set; } = "Ctrl+Alt+T";
     public string HotkeyPinShot { get; set; } = "Ctrl+Alt+P";
     public string HotkeyScroll { get; set; } = "Ctrl+Alt+K";
+    public string HotkeyColorPicker { get; set; } = "Ctrl+Alt+Y";
+    public string HotkeyRuler { get; set; } = "Ctrl+Alt+M";
+    /// <summary>Colour picker: format of the copied value (HEX, RGB or HSL) and the last picked colours, newest first.</summary>
+    public HezbClips.Core.Tools.ColorFormat ColorFormat { get; set; } = HezbClips.Core.Tools.ColorFormat.Hex;
+    public List<string> RecentColors { get; set; } = new();
     public string HotkeyPause { get; set; } = "Ctrl+Alt+E";
     public bool AutoCopyAfterCapture { get; set; } = true;
     /// <summary>Settings file format; older files are upgraded on load (see SettingsStore).</summary>
