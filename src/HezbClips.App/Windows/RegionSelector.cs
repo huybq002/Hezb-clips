@@ -45,6 +45,9 @@ public static class RegionSelector
         var windows = new List<OverlayWindow>();
         var mode = allowWindow ? new PickMode() : null;
         Overlays.Clear();
+#if DEBUG
+        _dbgMode = mode; _dbgWindows = windows;
+#endif
         void Finish(Selection? r)
         {
             if (tcs.Task.IsCompleted) return;
@@ -65,8 +68,34 @@ public static class RegionSelector
         return tcs.Task;
     }
 
+#if DEBUG
+    static PickMode? _dbgMode; static List<OverlayWindow>? _dbgWindows;
+
+    /// <summary>Test seam (Debug builds only): switch the open selector to window mode (or back) and hover a physical point there.</summary>
+    public static void DebugDrive(bool windowMode, System.Drawing.Point hover)
+    {
+        _dbgMode?.Set(windowMode);
+        if (windowMode) foreach (var w in _dbgWindows!) w.DebugHover(hover);
+    }
+
+    /// <summary>Test seam: PNG snapshot of the first overlay, and close the selector.</summary>
+    public static void DebugSnapshot(string png, bool close)
+    {
+        var w = _dbgWindows![0];
+        var dpi = VisualTreeHelper.GetDpi(w);
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(w.ActualWidth * dpi.DpiScaleX), (int)(w.ActualHeight * dpi.DpiScaleY), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+        rtb.Render(w);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using (var f = System.IO.File.Create(png)) enc.Save(f);
+        if (close) foreach (var x in _dbgWindows.ToArray()) x.Close();
+    }
+#endif
+
     sealed class OverlayWindow : Window
     {
+#if DEBUG
+        public void DebugHover(System.Drawing.Point physical) => UpdateWindowHover(new Point((physical.X - _bounds.X) / Scale, (physical.Y - _bounds.Y) / Scale));
+#endif
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         static readonly IntPtr HWND_TOPMOST = new(-1);
         const uint SWP_SHOWWINDOW = 0x0040;

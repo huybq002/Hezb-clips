@@ -97,6 +97,7 @@ public sealed class AppController : IDisposable
         if (Environment.GetEnvironmentVariable("HEZB_OPEN_SECTION") == "image") { OpenSettings(); _main?.ShowSettings(Loc.T("Ảnh")); }
         DebugAutoRecord();
         DebugPdfTest();
+        DebugUiShots();
 #endif
         if (editPath is not null && File.Exists(editPath)) OpenEditor(editPath);
     }
@@ -1086,6 +1087,40 @@ public sealed class AppController : IDisposable
             }));
         };
         wait.Start();
+    }
+
+    // HEZB_UI_SHOTS="<dir>": renders the window-mode UI to PNG files without any input (works on a locked screen): the record bar for a
+    // window, the selector in region mode, then in window mode with <HEZB_UI_HOVER="x,y"> hovered. Logs to HEZB_LOG, then exits.
+    void DebugUiShots()
+    {
+        var dir = Environment.GetEnvironmentVariable("HEZB_UI_SHOTS");
+        if (string.IsNullOrEmpty(dir)) return;
+        Directory.CreateDirectory(dir);
+        var hv = (Environment.GetEnvironmentVariable("HEZB_UI_HOVER") ?? "400,300").Split(',').Select(int.Parse).ToArray();
+        _app.Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                var bar = new RecordControlBar(new System.Drawing.Rectangle(300, 300, 640, 432), _s, "HezbClipsWindowTarget - a deliberately very long window title that must be ellipsised on the record bar");
+                bar.Show(); await Task.Delay(800);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)bar.ActualWidth, (int)bar.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                rtb.Render(bar);
+                SavePng(rtb, Path.Combine(dir, "bar-window.png")); bar.Close();
+                _ = RegionSelector.SelectRegionOrWindowAsync(); await Task.Delay(800);
+                RegionSelector.DebugSnapshot(Path.Combine(dir, "selector-region.png"), false);
+                RegionSelector.DebugDrive(true, new System.Drawing.Point(hv[0], hv[1])); await Task.Delay(400);
+                RegionSelector.DebugSnapshot(Path.Combine(dir, "selector-window.png"), true);
+                _dbgLog?.Invoke("ui shots done");
+            }
+            catch (Exception ex) { _dbgLog?.Invoke("ui shots failed: " + ex); }
+            _app.Shutdown();
+        });
+    }
+
+    static void SavePng(System.Windows.Media.Imaging.BitmapSource bmp, string path)
+    {
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var f = File.Create(path); enc.Save(f);
     }
 
     // HEZB_PDF_TEST="a.png;b.png|out.pdf": makes a PDF (A4, 10 mm margin, page numbers) from those images right at start and logs the result to HEZB_LOG.
