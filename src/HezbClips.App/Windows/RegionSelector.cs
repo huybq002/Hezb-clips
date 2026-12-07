@@ -146,13 +146,17 @@ public static class RegionSelector
             MouseLeftButtonDown += OnDown; MouseMove += OnMove; MouseLeftButtonUp += OnUp;
             KeyDown += (_, e) =>
             {
-                if (e.Key == Key.Escape)
+                // an input method (Vietnamese Telex typing tools) can report the letter as "processed by the IME"
+                var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key == Key.System ? e.SystemKey : e.Key;
+                if (key == Key.Escape)
                 {
                     if (_mode?.Window == true) _mode.Set(false); // Esc first leaves window mode
                     else _finish(null);
                 }
-                else if (e.Key == Key.W && _mode is not null) _mode.Set(!_mode.Window);
+                else if (key == Key.W && _mode is not null) _mode.Set(!_mode.Window);
             };
+            // Telex tools turn a lone "w" into "ư" and never send the W key itself
+            TextInput += (_, e) => { if (_mode is not null && e.Text is "ư" or "Ư") _mode.Set(!_mode.Window); };
         }
 
         void PlaceChip()
